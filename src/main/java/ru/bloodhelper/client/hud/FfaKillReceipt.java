@@ -8,7 +8,7 @@ record FfaKillReceipt(boolean rewarded, String fingerprint) {
     private static final Pattern FORMAT = Pattern.compile("(?i)§[0-9a-fk-orx]");
     private static final Pattern TIMESTAMP = Pattern.compile("^\\[(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]]\\s*");
     private static final Pattern REWARD = Pattern.compile("Ты получил [1-9][0-9]{0,8} монет за убийство игрока "
-            + "[\\p{Co}\\p{So}\\p{Sk} ]*[A-Za-z0-9_]{1,16} с множителем x[0-9]{1,3}(?:[.,][0-9]{1,3})?[.!]?");
+            + "[\\p{Co}\\p{So}\\p{Sk} ]*[A-Za-z0-9_]{1,16}(?: с множителем x[0-9]{1,3}(?:[.,][0-9]{1,3})?)?[.!]?");
     private static final Pattern NO_REWARD = Pattern.compile("За этого игрока пока нельзя получить монеты\\. Подожди [0-9]{1,7} секунд[.!]?");
     static Optional<FfaKillReceipt> parse(String text) {
         if (text == null || text.length() > 768) return Optional.empty();

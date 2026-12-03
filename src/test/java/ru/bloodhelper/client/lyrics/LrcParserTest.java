@@ -5,6 +5,21 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LrcParserTest {
+    @Test void bomPrefixedOffsetAppliesToEveryCueWithoutChangingUnicodeText() {
+        String text = "¡Man\u0303ana, corazón! Don’t stop — 東京 🎶";
+        assertEquals(List.of(new LyricLine(750, text)),
+                LrcParser.parse("\uFEFF[offset:+250]\r\n[00:01.000]" + text));
+    }
+
+    @Test void advancingPastSeveralCuesDoesNotMergeDifferentTimesOrLoseTranslations() {
+        var lines = LrcParser.parse("[offset:+2000]\n[00:00]Antes\n[00:01]Ahora\n[00:01]Now\n[00:03]Luego");
+        assertEquals(List.of(new LyricLine(-2000, "Antes"), new LyricLine(-1000, "Ahora / Now"),
+                new LyricLine(1000, "Luego")), lines);
+        assertEquals("Ahora / Now", lines.get(LrcParser.indexAt(lines, 0)).text());
+        var blank = LrcParser.parse("[offset:+2000]\n[00:00]Antes\n[00:01]\n[00:03]Luego");
+        assertEquals("", blank.get(LrcParser.indexAt(blank, 0)).text());
+    }
+
     @Test void parsesPrecisionMultipleTimestampsAndGlobalOffset() {
         List<LyricLine> lines = LrcParser.parse("[ar:Example]\n[00:01.2][00:03.456]Two cues\n[00:02.34]Middle\n[offset:+100]");
         assertEquals(List.of(new LyricLine(1100, "Two cues"), new LyricLine(2240, "Middle"),
@@ -41,6 +56,6 @@ class LrcParserTest {
         assertTrue(LrcParser.parse(null).isEmpty());
         assertTrue(LrcParser.parse("[offset:broken]\n[bad]nothing").isEmpty());
         assertEquals(1500, LrcParser.parse("[offset:-500]\n[00:01]Delayed").getFirst().timestampMs());
-        assertEquals(0, LrcParser.parse("[offset:5000]\n[00:01]Advanced").getFirst().timestampMs());
+        assertEquals(-4000, LrcParser.parse("[offset:5000]\n[00:01]Advanced").getFirst().timestampMs());
     }
 }

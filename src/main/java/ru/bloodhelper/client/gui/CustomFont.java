@@ -30,32 +30,43 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Comparator;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Bundled SF Pro outlines, AWT shaping/rasterization and our own texture atlases.
+ * Bundled SF Pro/Noto CJK outlines, AWT shaping/rasterization and our own texture atlases.
  * Sizes are logical em units; (x,y) is the top-left of a line box, not a baseline.
  * No Minecraft font, text layout, glyph provider or text rendering is involved.
  * Measurement is CPU-only. Drawing must run on the render thread.
  *
  * <p>TextureManager owns every DynamicTexture (including its NativeImage). Pages
- * are append-only and never evicted while GUI submissions can reference them.
+ * are append-only during a frame; bounded eviction runs only after the GUI queue
+ * has been drawn. No submitted texture is closed while it is still referenced.
  * Normal resource reload leaves these dynamic textures intact. {@link #invalidate()}
  * requests a lazy in-place upload; externally closed pages are rebuilt before use.
- * No GPU texture view is cached by this renderer. TextureManager closes pages at
- * shutdown. The font binaries are immutable classpath resources, not pack fonts.
+ * Glyph geometry is cached per consecutive atlas-page run; each run is one native
+ * GUI ordering entry instead of one entry per glyph. No GPU texture view is cached
+ * by this renderer. TextureManager closes pages at shutdown. The font binaries are immutable classpath resources, not pack fonts.
  */
 public final class CustomFont {
-    private static final float METRIC_EM = 128f;
+    static final float METRIC_EM = 128f;
     private static final int SUPERSAMPLE = 4;
     private static final int PADDING = 2;
     private static final int MAX_LAYOUTS = 512;
-    private static final FontRenderContext FRC = new FontRenderContext(null, true, true);
+    // Per face: 16 MiB of atlas pixels, with GPU/NativeImage mirrors. Pruned only
+    // after Minecraft has consumed every GUI submission for the frame.
+    private static final long MAX_ATLAS_PIXELS = 4L * 1024 * 1024;
+    private static final int MAX_ATLAS_GLYPHS = 8192;
+    private static final List<CustomFont> INSTANCES = new CopyOnWriteArrayList<>();
+    private static long frame;
+    static final FontRenderContext FRC = new FontRenderContext(null, true, true);
     private static final AtomicLong UPLOAD_GENERATION = new AtomicLong();
     private static final AtomicLong NEXT_PAGE = new AtomicLong();
 
     private final Font source;
     private final Font metricFont;
+    private Font fallbackMetricFont;
     private final float ascent;
     private final float height;
     private final String resource;
@@ -64,10 +75,18 @@ public final class CustomFont {
             return size() > MAX_LAYOUTS;
         }
     };
+    private record FitKey(String text, float size, float width) { }
+    private final Map<FitKey, String> fitted = new LinkedHashMap<>(64, .75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<FitKey, String> eldest) { return size() > 256; }
+    };
+    private final Map<FitKey, List<String>> wrapped = new LinkedHashMap<>(32, .75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<FitKey, List<String>> eldest) { return size() > 128; }
+    };
     // Used exclusively on the render thread. A few power-of-two raster sizes
     // cover menu/HUD scaling without allocating a new atlas for each slider step.
     private final Map<Integer, Atlas> atlases = new HashMap<>();
     private TextureManager textureOwner;
+    private boolean cacheGrew;
 
     private static final class RegularHolder {
         private static final CustomFont INSTANCE = new CustomFont("sfpromedium.otf");
@@ -93,6 +112,7 @@ public final class CustomFont {
         var metrics = metricFont.getLineMetrics("HgАду", FRC);
         ascent = metrics.getAscent() / METRIC_EM;
         height = metrics.getHeight() / METRIC_EM;
+        INSTANCES.add(this);
     }
 
     /** Regular menu face: the donor's actual SF Pro Display Medium. */
@@ -108,11 +128,51 @@ public final class CustomFont {
     /** Safe on any thread, even between two draws; does not close queued views. */
     public static void invalidate() { UPLOAD_GENERATION.incrementAndGet(); }
 
+    /** Called at GameRenderer.render RETURN, after GuiRenderer.render/endFrame. */
+    public static void endFrame() {
+        for (CustomFont font : INSTANCES) font.trimAtlases();
+        frame++;
+    }
+
+    private void trimAtlases() {
+        if (!cacheGrew) return;
+        cacheGrew = false;
+        long pixels = 0;
+        int glyphCount = 0;
+        for (Atlas atlas : atlases.values()) {
+            glyphCount += atlas.glyphs.size();
+            for (Page page : atlas.pages) pixels += (long) page.side * page.side;
+        }
+        if (pixels <= MAX_ATLAS_PIXELS && glyphCount <= MAX_ATLAS_GLYPHS) return;
+        List<Page> oldest = new ArrayList<>();
+        for (Atlas atlas : atlases.values()) oldest.addAll(atlas.pages);
+        oldest.sort(Comparator.comparingLong(page -> page.lastUsedFrame));
+        for (Page page : oldest) {
+            if (pixels <= MAX_ATLAS_PIXELS && glyphCount <= MAX_ATLAS_GLYPHS) break;
+            for (Atlas atlas : atlases.values()) {
+                if (!atlas.pages.remove(page)) continue;
+                // Cached runs contain UVs/page identities; invalidate before releasing any page.
+                atlas.prepared.clear();
+                int before = atlas.glyphs.size();
+                atlas.glyphs.values().removeIf(glyph -> glyph.page == page);
+                glyphCount -= before - atlas.glyphs.size();
+                break;
+            }
+            pixels -= (long) page.side * page.side;
+            page.manager.release(page.id);
+        }
+        // Invisible glyphs have no page; they cannot keep an unbounded cache.
+        if (glyphCount > MAX_ATLAS_GLYPHS)
+            for (Atlas atlas : atlases.values()) atlas.glyphs.values().removeIf(glyph -> glyph.page == null);
+    }
+
     /** Advance width of the widest line; tabs occupy four spaces. */
     public float width(String text, float size) {
         if (text == null || text.isEmpty() || !validSize(size)) return 0;
+        String normalized = normalize(text);
+        if (normalized.indexOf('\n') < 0) return layout(normalized).advance * size;
         float widest = 0;
-        for (String line : normalize(text).split("\n", -1)) {
+        for (String line : normalized.split("\n", -1)) {
             widest = Math.max(widest, layout(line).advance * size);
         }
         return widest;
@@ -142,8 +202,17 @@ public final class CustomFont {
     }
 
     /** Single-line ellipsis, keeping Unicode character clusters intact. */
-    public String ellipsize(String text, float size, float width) {
+    public synchronized String ellipsize(String text, float size, float width) {
         if (text == null || text.isEmpty() || !validSize(size) || !(width > 0)) return "";
+        FitKey key = new FitKey(text, size, width);
+        String cached = fitted.get(key);
+        if (cached != null) return cached;
+        String result = ellipsizeUncached(text, size, width);
+        fitted.put(key, result);
+        return result;
+    }
+
+    private String ellipsizeUncached(String text, float size, float width) {
         String line = normalize(text).replace('\n', ' ');
         if (width(line, size) <= width) return line;
         String suffix = "…";
@@ -169,9 +238,18 @@ public final class CustomFont {
      * long words. Explicit blank lines are preserved. An indivisible cluster may
      * exceed the requested width; it is emitted alone to guarantee progress.
      */
-    public List<String> wrap(String text, float size, float width) {
+    public synchronized List<String> wrap(String text, float size, float width) {
         if (text == null || text.isEmpty()) return List.of("");
         if (!validSize(size) || !(width > 0)) return List.of();
+        FitKey key = new FitKey(text, size, width);
+        List<String> cached = wrapped.get(key);
+        if (cached != null) return cached;
+        List<String> result = wrapUncached(text, size, width);
+        wrapped.put(key, result);
+        return result;
+    }
+
+    private List<String> wrapUncached(String text, float size, float width) {
         List<String> result = new ArrayList<>();
         for (String paragraph : normalize(text).split("\n", -1)) {
             if (paragraph.isEmpty()) {
@@ -217,6 +295,26 @@ public final class CustomFont {
     }
 
     public void draw(GuiGraphics g, String text, float x, float y, float size, int argb) {
+        drawRaw(g, text, x, y, size, ThemeColors.text(argb));
+    }
+
+    public record WorldRun(Identifier texture, FontGlyphRun glyphs) {}
+    /** Fixed raster size shares one bounded atlas across every world distance. */
+    public List<WorldRun> worldRuns(String text) {
+        RenderSystem.assertOnRenderThread();
+        var manager=Minecraft.getInstance().getTextureManager();
+        if(textureOwner!=manager){atlases.clear();textureOwner=manager;}
+        Atlas atlas=atlases.computeIfAbsent(128,key->new Atlas(key,manager));
+        var prepared=atlas.prepare(layout(normalize(text)));atlas.upload();
+        return prepared.stream().map(run->new WorldRun(run.page.id,run.quads)).toList();
+    }
+
+    /** Exact colour for shadows and colour-preview labels; normal UI text uses draw(). */
+    public void drawRaw(GuiGraphics g, String text, float x, float y, float size, int argb) {
+        drawRaw(g, text, x, y, size, argb, true);
+    }
+
+    private void drawRaw(GuiGraphics g, String text, float x, float y, float size, int argb, boolean allowBatch) {
         if (text == null || text.isEmpty() || !validSize(size) || (argb >>> 24) == 0) return;
         if (!Float.isFinite(x) || !Float.isFinite(y)) return;
         RenderSystem.assertOnRenderThread();
@@ -233,39 +331,72 @@ public final class CustomFont {
         double physicalScale = transformScale * minecraft.getWindow().getGuiScale();
         int em = rasterEm(size, physicalScale);
         Atlas atlas = atlases.computeIfAbsent(em, key -> new Atlas(key, manager));
-        String[] lines = normalize(text).split("\n", -1);
+        String normalized = normalize(text);
+        if (allowBatch && g instanceof FontBatchAccess batch) {
+            if (normalized.indexOf('\n') < 0) {
+                List<PreparedRun> runs = atlas.prepare(layout(normalized));
+                atlas.upload();
+                drawRuns(batch, runs, x, y, size, argb);
+                return;
+            }
+            String[] lines = normalized.split("\n", -1);
+            var preparedLines = new ArrayList<List<PreparedRun>>(lines.length);
+            for (String line : lines) preparedLines.add(atlas.prepare(layout(line)));
+            atlas.upload();
+            for (int line = 0; line < lines.length; line++)
+                drawRuns(batch, preparedLines.get(line), x, y + line * lineHeight(size), size, argb);
+            return;
+        }
+        // Compatibility fallback if the narrow GuiGraphics adapter is unavailable.
+        float scale = size * SUPERSAMPLE / em;
+        if (normalized.indexOf('\n') < 0) {
+            Layout shaped = layout(normalized);
+            for (long code : shaped.codes) atlas.glyph(code);
+            atlas.upload();
+            drawLine(g, atlas, shaped, x, y, size, scale, argb);
+            return;
+        }
+        String[] lines = normalized.split("\n", -1);
         Layout[] shaped = new Layout[lines.length];
         for (int line = 0; line < lines.length; line++) {
             shaped[line] = layout(lines[line]);
-            for (int code : shaped[line].codes) atlas.glyph(code);
+            for (long code : shaped[line].codes) atlas.glyph(code);
         }
-        // Populate all new glyphs before uploading, at most once per dirty page.
         atlas.upload();
-        float scale = size * SUPERSAMPLE / em;
-        for (int line = 0; line < shaped.length; line++) {
-            Layout layout = shaped[line];
-            float baseline = y + line * lineHeight(size) + ascent * size;
-            for (int i = 0; i < layout.codes.length; i++) {
-                Glyph glyph = atlas.glyphs.get(layout.codes[i]);
-                if (glyph.page == null) continue; // spaces and invisible glyphs
-                pose.pushMatrix();
-                try {
-                    pose.translate(x + layout.x[i] * size + glyph.left * scale,
-                            baseline + layout.y[i] * size + glyph.top * scale);
-                    pose.scale(scale, scale);
-                    g.blit(RenderPipelines.GUI_TEXTURED, glyph.page.id, 0, 0,
-                            glyph.u, glyph.v, glyph.width, glyph.height,
-                            glyph.width, glyph.height, glyph.page.side, glyph.page.side, argb);
-                } finally {
-                    pose.popMatrix();
-                }
+        for (int line = 0; line < shaped.length; line++)
+            drawLine(g, atlas, shaped[line], x, y + line * lineHeight(size), size, scale, argb);
+    }
+
+    private static void drawRuns(FontBatchAccess access, List<PreparedRun> runs,
+                                 float x, float y, float size, int argb) {
+        for (PreparedRun run : runs)
+            access.bloodhelper$submitGlyphRun(run.quads, run.page.id, x, y, size, argb);
+    }
+
+    private void drawLine(GuiGraphics g, Atlas atlas, Layout layout, float x, float y,
+                          float size, float scale, int argb) {
+        float baseline = y + ascent * size;
+        var pose = g.pose();
+        for (int i = 0; i < layout.codes.length; i++) {
+            Glyph glyph = atlas.glyphs.get(layout.codes[i]);
+            if (glyph.page == null) continue;
+            pose.pushMatrix();
+            try {
+                pose.translate(x + layout.x[i] * size + glyph.left * scale,
+                        baseline + layout.y[i] * size + glyph.top * scale);
+                pose.scale(scale, scale);
+                g.blit(RenderPipelines.GUI_TEXTURED, glyph.page.id, 0, 0,
+                        glyph.u, glyph.v, glyph.width, glyph.height,
+                        glyph.width, glyph.height, glyph.page.side, glyph.page.side, argb);
+            } finally {
+                pose.popMatrix();
             }
         }
     }
 
     public void drawShadow(GuiGraphics g, String text, float x, float y, float size, int argb) {
         int shadow = ((argb >>> 24) * 3 / 5) << 24;
-        draw(g, text, x + .75f, y + .75f, size, shadow);
+        if (RenderQuality.shadows()) drawRaw(g, text, x + .75f, y + .75f, size, shadow);
         draw(g, text, x, y, size, argb);
     }
 
@@ -288,27 +419,61 @@ public final class CustomFont {
         return result;
     }
 
-    private synchronized Layout layout(String text) {
+    // The face is part of a glyph key: glyph 120 in SF Pro is unrelated to
+    // glyph 120 in Noto. Font selection and shaping only happen on cache misses.
+    synchronized Layout layout(String text) {
         Layout cached = layouts.get(text);
         if (cached != null) return cached;
-        char[] chars = text.toCharArray();
-        GlyphVector vector = metricFont.layoutGlyphVector(FRC, chars, 0, chars.length,
-                Font.LAYOUT_LEFT_TO_RIGHT);
-        int count = vector.getNumGlyphs();
-        int[] codes = vector.getGlyphCodes(0, count, null);
-        float[] x = new float[count], y = new float[count];
-        for (int i = 0; i < count; i++) {
-            var position = vector.getGlyphPosition(i);
-            x[i] = (float) position.getX() / METRIC_EM;
-            y[i] = (float) position.getY() / METRIC_EM;
+        List<BundledFontFallback.Run> runs = BundledFontFallback.runs(text, source);
+        List<RunLayout> shaped = new ArrayList<>(runs.size());
+        int count = 0;
+        float advance = 0;
+        float[] carets = new float[text.length() + 1];
+        for (BundledFontFallback.Run run : runs) {
+            Font face = run.face() == 0 ? metricFont : fallbackMetricFont();
+            String part = text.substring(run.start(), run.end());
+            char[] chars = part.toCharArray();
+            GlyphVector vector = face.layoutGlyphVector(FRC, chars, 0, chars.length,
+                    Font.LAYOUT_LEFT_TO_RIGHT);
+            float[] positions = shapedCarets(part, vector, face);
+            for (int i = 0; i < positions.length; i++) carets[run.start() + i] = advance + positions[i];
+            shaped.add(new RunLayout(run.face(), vector, advance));
+            count += vector.getNumGlyphs();
+            advance += (float) vector.getGlyphPosition(vector.getNumGlyphs()).getX() / METRIC_EM;
         }
-        Layout result = new Layout(codes, x, y, shapedCarets(text, vector),
-                (float) vector.getGlyphPosition(count).getX() / METRIC_EM);
+        long[] codes = new long[count];
+        float[] x = new float[count], y = new float[count];
+        int index = 0;
+        for (RunLayout run : shaped) {
+            GlyphVector vector = run.vector;
+            for (int i = 0; i < vector.getNumGlyphs(); i++, index++) {
+                codes[index] = BundledFontFallback.glyphKey(run.face, vector.getGlyphCode(i));
+                var position = vector.getGlyphPosition(i);
+                x[index] = run.advance + (float) position.getX() / METRIC_EM;
+                y[index] = (float) position.getY() / METRIC_EM;
+            }
+        }
+        Layout result = new Layout(codes, x, y, carets, advance);
         layouts.put(text, result);
         return result;
     }
 
-    private float[] shapedCarets(String text, GlyphVector vector) {
+    private Font fallbackMetricFont() {
+        if (fallbackMetricFont == null) fallbackMetricFont = BundledFontFallback.font().deriveFont(METRIC_EM)
+                .deriveFont(Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON,
+                        TextAttribute.LIGATURES, TextAttribute.LIGATURES_ON));
+        return fallbackMetricFont;
+    }
+
+    /** Bundled outline coverage, independent of installed fonts and resource packs. */
+    public boolean supportsCodePoint(int codepoint) {
+        return Character.isValidCodePoint(codepoint)
+                && (source.canDisplay(codepoint) || BundledFontFallback.font().canDisplay(codepoint));
+    }
+
+    private record RunLayout(int face, GlyphVector vector, float advance) {}
+
+    private float[] shapedCarets(String text, GlyphVector vector, Font runFont) {
         int length = text.length();
         float[] carets = new float[length + 1];
         if (length == 0) return carets;
@@ -357,7 +522,7 @@ public final class CustomFont {
                 if (!isCaretContinuation(cp)) {
                     // createGlyphVector maps outlines without contextual layout;
                     // it is used only to divide an existing ligature's span.
-                    GlyphVector plain = metricFont.createGlyphVector(FRC, new String(Character.toChars(cp)));
+                    GlyphVector plain = runFont.createGlyphVector(FRC, new String(Character.toChars(cp)));
                     float weight = Math.max(0, (float) plain.getGlyphPosition(plain.getNumGlyphs()).getX());
                     weights[p - start] = weight;
                     total += weight;
@@ -395,26 +560,82 @@ public final class CustomFont {
         return em;
     }
 
-    private record Layout(int[] codes, float[] x, float[] y, float[] carets, float advance) {}
+    record Layout(long[] codes, float[] x, float[] y, float[] carets, float advance) {}
     private record Glyph(Page page, int u, int v, int width, int height, int left, int top) {}
+    private record PreparedRun(Page page, FontGlyphRun quads) {}
 
     private final class Atlas {
         private final Font font;
+        private Font fallbackFont;
+        private final int em;
         private final int pageSide;
         private final TextureManager manager;
-        private final Map<Integer, Glyph> glyphs = new HashMap<>();
+        private final Map<Long, Glyph> glyphs = new HashMap<>();
         private final List<Page> pages = new ArrayList<>();
+        // At most 128 lines of <=256 glyphs per raster size. No GPU views are cached.
+        private final Map<Layout, List<PreparedRun>> prepared = new LinkedHashMap<>(32, .75f, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<Layout, List<PreparedRun>> eldest) {
+                return size() > 128;
+            }
+        };
 
         private Atlas(int em, TextureManager manager) {
+            this.em = em;
             font = source.deriveFont((float) em);
             pageSide = Math.max(512, em * 2 / SUPERSAMPLE);
             this.manager = manager;
         }
 
-        private Glyph glyph(int code) {
+        private List<PreparedRun> prepare(Layout layout) {
+            List<PreparedRun> cached = prepared.get(layout);
+            if (cached != null) {
+                for (PreparedRun run : cached) run.page.lastUsedFrame = frame;
+                return cached;
+            }
+            if (layout.codes.length == 0) return List.of();
+            var result = new ArrayList<PreparedRun>();
+            // Group consecutive pages only. A-B-A must stay A-B-A: combining
+            // marks and negative bearings may overlap across the page boundary.
+            float[] quads = new float[layout.codes.length * 8];
+            float normalizedScale = (float)SUPERSAMPLE / em;
+            Page active = null;
+            int used = 0;
+            for (int i = 0; i < layout.codes.length; i++) {
+                Glyph glyph = glyph(layout.codes[i]);
+                if (glyph.page == null) continue;
+                if (active != glyph.page) {
+                    if (active != null) result.add(new PreparedRun(active, new FontGlyphRun(Arrays.copyOf(quads, used))));
+                    active = glyph.page;
+                    used = 0;
+                }
+                quads[used++] = layout.x[i] + glyph.left * normalizedScale;
+                quads[used++] = ascent + layout.y[i] + glyph.top * normalizedScale;
+                quads[used++] = layout.x[i] + (glyph.left + glyph.width) * normalizedScale;
+                quads[used++] = ascent + layout.y[i] + (glyph.top + glyph.height) * normalizedScale;
+                quads[used++] = glyph.u / (float)active.side;
+                quads[used++] = glyph.v / (float)active.side;
+                quads[used++] = (glyph.u + glyph.width) / (float)active.side;
+                quads[used++] = (glyph.v + glyph.height) / (float)active.side;
+            }
+            if (active != null) result.add(new PreparedRun(active, new FontGlyphRun(Arrays.copyOf(quads, used))));
+            List<PreparedRun> runs = List.copyOf(result);
+            if (layout.codes.length <= 256) prepared.put(layout, runs);
+            return runs;
+        }
+
+        private Glyph glyph(long code) {
             Glyph cached = glyphs.get(code);
-            if (cached != null) return cached;
-            GlyphVector vector = font.createGlyphVector(FRC, new int[]{code});
+            if (cached != null) {
+                if (cached.page != null) cached.page.lastUsedFrame = frame;
+                return cached;
+            }
+            cacheGrew = true;
+            Font glyphFont = font;
+            if (BundledFontFallback.face(code) != 0) {
+                if (fallbackFont == null) fallbackFont = BundledFontFallback.font().deriveFont((float) em);
+                glyphFont = fallbackFont;
+            }
+            GlyphVector vector = glyphFont.createGlyphVector(FRC, new int[]{(int) code});
             Rectangle bounds = vector.getGlyphPixelBounds(0, FRC, 0, 0);
             if (bounds.isEmpty()) {
                 Glyph empty = new Glyph(null, 0, 0, 0, 0, 0, 0);
@@ -466,6 +687,7 @@ public final class CustomFont {
                 }
             }
             page.dirty = true;
+            page.lastUsedFrame = frame;
             Glyph glyph = new Glyph(page, u, v, w, h, left, top);
             glyphs.put(code, glyph);
             return glyph;
@@ -482,6 +704,7 @@ public final class CustomFont {
         private LinearTexture texture;
         private long uploadedGeneration = -1;
         private boolean dirty = true;
+        private long lastUsedFrame;
         private int cursorX, cursorY, rowHeight, reservedX, reservedY;
 
         private Page(TextureManager manager, int side) {

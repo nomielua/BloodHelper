@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.Locale;
 
 /** Plain JVM regression probe. It does not start a Windows process or control a media player. */
 public final class MediaBackendSelfTest {
@@ -22,6 +21,9 @@ public final class MediaBackendSelfTest {
         MediaSnapshot progress = protocol.accept(packet("Track", "Artist", 750, 1000, ""));
         check(progress.revision() == first.revision(), "Progress must not reload textures");
         check(progress.artwork()[0] == 1, "Omitted artwork must preserve current cover");
+        MediaSnapshot thumbnailTimeout = protocol.accept(packet("Track", "Artist", 800, 1000, ",\"artworkBase64\":null"));
+        check(thumbnailTimeout.revision() == first.revision() && thumbnailTimeout.artwork()[0] == 1,
+                "Temporary thumbnail timeout must preserve the same track cover without GPU reload");
         MediaSnapshot changed = protocol.accept(packet("Next track", "Artist", 0, 1000, ""));
         check(changed.artwork() == null && changed.revision() == 2, "Track change must not retain old cover");
 
@@ -56,10 +58,10 @@ public final class MediaBackendSelfTest {
         supplied[0] = 9;
         check(immutable.artwork()[0] == 4, "Constructor must not retain caller array");
 
-        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
-            try (MediaService service = new MediaService()) {
+        {
+            try (MediaService service = new MediaService(MediaBridgePlatform.UNSUPPORTED)) {
                 service.start();
-                check(!service.isSupported() && "unsupported_os".equals(service.status()), "Non-Windows must be graceful");
+                check(!service.isSupported() && "unsupported_os".equals(service.status()), "Unsupported OS must be graceful");
                 check(!service.snapshot().available(), "Unsupported platforms must remain empty");
                 service.setEnabled(false);
                 check(!service.isEnabled(), "Module off must update desired state");

@@ -1,175 +1,145 @@
 package ru.bloodhelper.client.lyrics;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
-import net.minecraft.client.Camera;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.world.phys.Vec3;
-import ru.bloodhelper.client.config.ClientConfig;
-import ru.bloodhelper.client.music.MediaService;
-import ru.bloodhelper.client.gui.UiFonts;
-import ru.bloodhelper.client.music.MediaSnapshot;
-
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3d;
+import ru.bloodhelper.client.config.ClientConfig;
+import ru.bloodhelper.client.gui.CustomFont;
+import ru.bloodhelper.client.gui.UiDraw;
+import ru.bloodhelper.client.music.MediaService;
+import ru.bloodhelper.client.visuals.WorldProjection;
 
-/** Local, depth-tested world text. Its anchors never follow the player after spawning. */
+/** World-anchored words rendered with BloodHelper's atlas, sharing the Island's lyric clock.
+ * Word reveal/scatter presentation adapted from Evolution (Minions_), with permission reported
+ * by the project owner. See docs/licenses/README_Evolution.md. */
 public final class KineticLyricsRenderer {
-    private record Particle(String text, Vec3 anchor, long startMs, long endMs, int index) {}
+    private record Word(String text, Vec3 anchor, long reveal, float height, long born) {}
+    private record Fading(Word word, long at) {}
     private final LyricsService lyrics;
     private final MediaService media;
     private final Supplier<ClientConfig> config;
-    private final List<Particle> particles = new ArrayList<>();
-    private String lastTrack = "";
-    private String lastDimension = "";
-    private int lastIndex = -1;
-    private long lastTime = -1;
-    private boolean lastSplit;
-    private MediaSnapshot observed;
-    private long observedAt;
-
+    private final List<Word> words = new ArrayList<>();
+    private final List<ru.bloodhelper.client.visuals.WorldGeometry.Text> meshText=new ArrayList<>();
+    private final List<Fading> fading = new ArrayList<>();
+    private String track = "", content = "";
+    private Object level;
+    private int index = -1;
+    private long previousTime = Long.MIN_VALUE;
+    private boolean split;
+    private static int renderedWords;
+    private static final List<int[]> renderedBounds=new ArrayList<>();
+    public static List<int[]> renderedBounds() { return List.copyOf(renderedBounds); }
+    public static int renderedWords() { return renderedWords; }
     private KineticLyricsRenderer(LyricsService lyrics, MediaService media, Supplier<ClientConfig> config) {
-        this.lyrics = lyrics;
-        this.media = media;
-        this.config = config;
+        this.lyrics=lyrics; this.media=media; this.config=config;
     }
-
-    /** Register once during client initialization. */
     public static void register(LyricsService lyrics, MediaService media, Supplier<ClientConfig> config) {
-        KineticLyricsRenderer renderer = new KineticLyricsRenderer(lyrics, media, config);
-        WorldRenderEvents.AFTER_ENTITIES.register(renderer::render);
+        var renderer = new KineticLyricsRenderer(lyrics,media,config);
+        net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.END_MAIN.register(context->renderer.render());
     }
-
-    private void render(WorldRenderContext context) {
-        Minecraft client = Minecraft.getInstance();
-        ClientConfig cfg = config.get();
-        ClientConfig.MusicSettings settings = cfg.music;
-        boolean world = "WORLD".equals(settings.lyricsMode) || "BOTH".equals(settings.lyricsMode);
-        if (!settings.enabled || !world || client.level == null || client.player == null || client.options.hideGui) {
-            clear();
-            return;
+    private void clear() { words.clear(); fading.clear(); index=-1; previousTime=Long.MIN_VALUE; content=""; }
+    private void render() {
+        meshText.clear();
+        renderedWords=0; renderedBounds.clear();
+        var mc=Minecraft.getInstance(); var c=config.get(); var p=c.music;
+        if (!p.enabled || !("WORLD".equals(p.lyricsMode)||"BOTH".equals(p.lyricsMode))
+                || mc.level==null || mc.player==null || mc.options.hideGui) { clear(); return; }
+        // Inventory/pause/menu never receives floating labels above its content.
+        if (mc.screen!=null || !WorldProjection.valid()) return;
+        var snapshot=media.snapshot(); if(!snapshot.available()) {clear();return;}
+        long playback=snapshot.playbackPosition();
+        long time=playback+lyrics.offsetMs(p), now=System.nanoTime()/1_000_000L;
+        if (level!=mc.level || !track.equals(lyrics.trackKey()) || split!=p.splitLyrics
+                || previousTime!=Long.MIN_VALUE && (time<previousTime-400 || time>previousTime+1800)) clear();
+        level=mc.level; track=lyrics.trackKey(); split=p.splitLyrics; previousTime=time;
+        var active=lyrics.current(playback,p);
+        int next=active==null?-1:active.index();
+        String text=active==null?"":active.line().text();
+        if(next!=index || !text.equals(content)) {
+            for(var w:words) if(w.reveal<=time) fading.add(new Fading(w,now));
+            words.clear(); index=next; content=text;
+            if(active!=null) spawn(active,p,now);
         }
-        MediaSnapshot snapshot = media.snapshot();
-        if (!snapshot.available()) { clear(); return; }
-        Camera camera = context.gameRenderer().getMainCamera();
-        MultiBufferSource buffers = context.consumers();
-        if (camera == null || !camera.isInitialized() || buffers == null) return;
-        long now = System.nanoTime();
-        if (observed != snapshot) { observed = snapshot; observedAt = now; }
-        // Interpolate between the bridge's twice-per-second observations, capped so
-        // missing observations cannot make lyrics run indefinitely on their own.
-        long playback = snapshot.positionMs() + (snapshot.playing() ? Math.min(750, (now - observedAt) / 1_000_000) : 0);
-        if (snapshot.durationMs() > 0) playback = Math.min(playback, snapshot.durationMs());
-        long time = Math.max(0, playback + settings.lyricOffsetMs);
-        String dimension = client.level.dimension().identifier().toString();
-        if (!lyrics.trackKey().equals(lastTrack) || !dimension.equals(lastDimension) || lastSplit != settings.splitLyrics
-                || (lastTime >= 0 && (time < lastTime - 400 || time > lastTime + 1800))) {
-            particles.clear();
-            lastIndex = -1;
-        }
-        lastTrack = lyrics.trackKey();
-        lastDimension = dimension;
-        lastSplit = settings.splitLyrics;
-        lastTime = time;
-
-        LyricsService.ActiveLine active = lyrics.current(playback, settings);
-        if (active != null && active.index() != lastIndex) {
-            lastIndex = active.index();
-            int count = Math.clamp(settings.lyricLines, 1, 6);
-            int slot = active.index() % count;
-            double offset = count == 1 ? 0 : (slot / (double) (count - 1) - .5) * settings.lyricSpread;
-            var look = camera.forwardVector();
-            Vec3 forward = new Vec3(look.x(), 0, look.z());
-            if (forward.lengthSqr() < .001) forward = new Vec3(0, 0, 1);
-            forward = forward.normalize();
-            Vec3 side = new Vec3(forward.z, 0, -forward.x);
-            double angle = Math.toRadians(offset);
-            Vec3 anchor = camera.position().add(forward.scale(Math.cos(angle) * settings.lyricDistance))
-                    .add(side.scale(Math.sin(angle) * settings.lyricDistance)).add(0, -.12 + (slot % 2) * .30, 0);
-            long end = Math.min(active.endMs() + 450, active.line().timestampMs() + 7500);
-            if (end > time) particles.add(new Particle(active.line().text(), anchor, active.line().timestampMs(), end, active.index()));
-        }
-        final long renderTime = time;
-        particles.removeIf(particle -> renderTime >= particle.endMs() || renderTime < particle.startMs()
-                || particle.anchor().distanceToSqr(camera.position()) > 48 * 48);
-        while (particles.size() > Math.clamp(settings.lyricLines, 1, 6)) particles.removeFirst();
-        for (Particle particle : particles) draw(context.matrices(), buffers, camera, UiFonts.world(), particle, time, cfg);
+        fading.removeIf(f -> now-f.at>=500);
+        while(fading.size()>96) fading.removeFirst();
+        for(var w:words) if(time>=w.reveal) draw(w,time,now,1,c,true);
+        for(var f:fading) draw(f.word,time,now,1-(now-f.at)/500.0,c,false);
+        ru.bloodhelper.client.visuals.WorldGeometry.text(meshText);
     }
-
-    private void clear() {
-        particles.clear();
-        lastIndex = -1;
-        lastTime = -1;
-        lastTrack = "";
-        observed = null;
-    }
-
-    private static void draw(PoseStack pose, MultiBufferSource buffers, Camera camera, Font font,
-                             Particle particle, long time, ClientConfig cfg) {
-        ClientConfig.MusicSettings settings = cfg.music;
-        double duration = Math.max(1, particle.endMs() - particle.startMs());
-        double progress = Math.clamp((time - particle.startMs()) / duration, 0, 1);
-        double enter = Math.clamp((time - particle.startMs()) / Math.min(380, duration * .25), 0, 1);
-        double leave = Math.clamp((particle.endMs() - time) / Math.min(420, duration * .25), 0, 1);
-        double alpha = cfg.animations ? Math.min(ease(enter), ease(leave)) : 1;
-        double scale = 1, rise = 0, slide = 0;
-        String text = font.plainSubstrByWidth(particle.text(), 230);
-        if (text.length() < particle.text().length()) text += "…";
-        if (cfg.animations) {
-            switch (settings.lyricAnimation) {
-                case "TYPEWRITER" -> {
-                    int total = text.codePointCount(0, text.length());
-                    int visible = Math.clamp((int) Math.ceil(total * Math.min(1, progress / .28)), 0, total);
-                    text = text.substring(0, text.offsetByCodePoints(0, visible));
-                    rise = progress * settings.lyricFloat * .2;
-                }
-                case "POP" -> scale = .4 + .6 * back(enter);
-                case "SLIDE" -> slide = (1 - ease(enter)) * -.6 + (1 - ease(leave)) * .15;
-                case "FADE" -> { }
-                default -> {
-                    rise = progress * settings.lyricFloat - .08 * (1 - ease(enter));
-                    scale = .93 + .07 * back(enter);
-                }
+    private void spawn(LyricsService.ActiveLine active, ClientConfig.MusicSettings p, long now) {
+        var mc=Minecraft.getInstance();
+        var font=CustomFont.medium(); float height=(float)(.36*p.lyricSize);
+        float gap=height*.28f, maxWidth=(float)Math.min(p.lyricDistance*.95,10);
+        var cues=WorldLyricWords.cues(active.line(),active.endMs(),p.splitLyrics);
+        // Bound rows and text length; whole-line mode still wraps long lyrics instead of clipping the viewport.
+        var rows=new ArrayList<List<WorldLyricWords.Cue>>(); var row=new ArrayList<WorldLyricWords.Cue>(); float width=0;
+        for(var cue:cues) {
+            for(String part:font.wrap(cue.text(),32,maxWidth/height*32)) {
+                float w=font.width(part,32)/32*height;
+                if(!row.isEmpty() && width+w+gap>maxWidth) { rows.add(row); row=new ArrayList<>(); width=0; }
+                row.add(new WorldLyricWords.Cue(part,cue.reveal())); width+=w+gap;
             }
         }
-        if (alpha < .02 || text.isBlank()) return;
-        Vec3 relative = particle.anchor().subtract(camera.position());
-        pose.pushPose();
-        pose.translate(relative.x, relative.y + rise, relative.z);
-        pose.mulPose(camera.rotation());
-        pose.translate(slide, 0, 0);
-        float worldScale = (float) (.024 * scale);
-        pose.scale(-worldScale, -worldScale, worldScale);
-        float x = -font.width(text) / 2f;
-        int opacity = Math.clamp((int) (255 * alpha), 0, 255);
-        if ("GRADIENT".equals(settings.lyricColor)) {
-            int points = text.codePointCount(0, text.length()), position = 0;
-            for (int codepoint : text.codePoints().toArray()) {
-                String glyph = new String(Character.toChars(codepoint));
-                double blend = .15 + .55 * (points <= 1 ? 0 : position++ / (double) (points - 1));
-                int rgb = blend(cfg.accent, 0xFFFFFF, blend);
-                font.drawInBatch(glyph, x, -font.lineHeight / 2f, opacity << 24 | rgb, cfg.textShadow,
-                        pose.last().pose(), buffers, Font.DisplayMode.NORMAL, 0, 0xF000F0);
-                x += font.width(glyph);
+        if(!row.isEmpty())rows.add(row);
+        Random random=new Random(active.line().text().hashCode()*31L+active.index());
+        int rowCount=Math.min(p.lyricLines,rows.size());
+        for(int r=0;r<rowCount;r++) {
+            row= new ArrayList<>(rows.get(r)); width=0;
+            for(var cue:row)width+=font.width(cue.text(),32)/32*height+gap;
+            float x=-(width-gap)/2;
+            for(var cue:row) {
+                float w=font.width(cue.text(),32)/32*height;
+                double jitter=(random.nextDouble()-.5)*height*.25*(p.lyricSpread/65);
+                var local=new Vector3d(x+w/2,(rowCount-1)*height*.65-r*height*1.3+jitter+.3,-p.lyricDistance)
+                        .rotate(new org.joml.Quaterniond(WorldProjection.rotation()));
+                Vec3 origin=WorldProjection.camera(), displacement=new Vec3(local.x,local.y,local.z);
+                var hit=mc.level.clip(new ClipContext(origin,origin.add(displacement),ClipContext.Block.VISUAL,ClipContext.Fluid.NONE,mc.player));
+                double fraction=hit.getType()==HitResult.Type.MISS?1:KineticLyricsLayout.visibleFraction(displacement.length(),hit.getLocation().distanceTo(origin));
+                words.add(new Word(cue.text(),origin.add(displacement.scale(fraction)),cue.reveal(),height*(float)fraction,now));
+                x+=w+gap;
             }
-        } else {
-            int rgb = "WHITE".equals(settings.lyricColor) ? 0xFFFFFF : cfg.accent & 0xFFFFFF;
-            font.drawInBatch(text, x, -font.lineHeight / 2f, opacity << 24 | rgb, cfg.textShadow,
-                    pose.last().pose(), buffers, Font.DisplayMode.NORMAL, 0, 0xF000F0);
         }
-        pose.popPose();
     }
+    private void draw(Word w,long time,long now,double fade,ClientConfig c,boolean current) {
+        var p=c.music;
+        double appear=c.animations ? Math.clamp((time-w.reveal)/280.0,0,1) : 1;
+        // A paused track or a late provider response must still produce visible text immediately.
+        if(!media.snapshot().playing() || time-w.reveal>280)appear=1;
+        double ease=1-Math.pow(1-appear,3), alpha=ease*fade;
+        if(alpha<.02)return;
+        Vec3 anchor=w.anchor.add(0,(1-fade)*p.lyricFloat,0);
+        var point=WorldProjection.projectUnbounded(anchor);if(point==null)return;
+        float px=WorldProjection.pixelHeight(anchor,w.height);
+        if(!Float.isFinite(px)||px<3)return;
+        float originalPx=px;
+        px=Math.min(px,60);
+        if("POP".equals(p.lyricAnimation))px*=.75f+.25f*(float)ease;
+        var font=CustomFont.medium(); float scale=px/32;
+        String text=w.text;
+        if("TYPEWRITER".equals(p.lyricAnimation) && appear<1) {
+            int chars=Math.max(1,(int)Math.ceil(text.codePointCount(0,text.length())*appear));
+            text=text.substring(0,text.offsetByCodePoints(0,chars));
+        }
+        float width=font.width(text,32), y=-16;
+        int color="WHITE".equals(p.lyricColor)?0xFFFFFFFF:UiDraw.blend(c.accent,0xFFFFFFFF,current?.55:.8);
+        if("GRADIENT".equals(p.lyricColor))color=UiDraw.blend(c.accent,0xFFFFFFFF,.3+.65*appear);
+        float height=w.height*(px/originalPx);
+        float slide="SLIDE".equals(p.lyricAnimation)?(float)(-.375*(1-ease)):0;
+        if(p.lyricShadow)meshText.add(new ru.bloodhelper.client.visuals.WorldGeometry.Text(anchor,text,height,UiDraw.alpha(0,(int)(185*alpha)),slide+.044f,.05f));
+        if(p.lyricGlow && ru.bloodhelper.client.gui.RenderQuality.shadows()) {
+            int glow=UiDraw.alpha(c.accent,(int)(32*alpha));
+            meshText.add(new ru.bloodhelper.client.visuals.WorldGeometry.Text(anchor,text,height,glow,slide-.031f,0));
+            meshText.add(new ru.bloodhelper.client.visuals.WorldGeometry.Text(anchor,text,height,glow,slide+.031f,0));
+        }
+        meshText.add(new ru.bloodhelper.client.visuals.WorldGeometry.Text(anchor,text,height,UiDraw.alpha(color,(int)(255*alpha)),slide,0));
+        renderedWords++;
+        renderedBounds.add(new int[]{(int)(point.x()-width*scale/2)-2,(int)(point.y()-16*scale)-2,(int)(width*scale)+4,(int)(32*scale)+4});
 
-    private static double ease(double value) { return 1 - Math.pow(1 - value, 3); }
-    private static double back(double value) { double t = value - 1; return 1 + 2.70158 * t * t * t + 1.70158 * t * t; }
-    private static int blend(int from, int to, double value) {
-        int r = (int) (((from >> 16) & 255) * (1 - value) + ((to >> 16) & 255) * value);
-        int g = (int) (((from >> 8) & 255) * (1 - value) + ((to >> 8) & 255) * value);
-        int b = (int) ((from & 255) * (1 - value) + (to & 255) * value);
-        return r << 16 | g << 8 | b;
     }
 }

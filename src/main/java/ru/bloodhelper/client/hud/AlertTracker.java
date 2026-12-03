@@ -31,6 +31,7 @@ public final class AlertTracker {
 
     /** Missing effects/equipment and disabled warning groups lose their old baseline. */
     public void retainObservations(Set<String> present) { observations.keySet().retainAll(present); }
+    public void dismiss(String key) { notices.removeIf(notice -> notice.key.equals(key)); }
 
     /** Merges a currently visible key without prolonging it. Returns true only for a new card. */
     public boolean push(String key, String title, String body, String icon, long now, long durationMs, int limit) {
@@ -60,8 +61,13 @@ public final class AlertTracker {
     }
 
     private void trim(int limit) {
-        int boundedLimit = Math.max(0, Math.min(4, limit));
-        while (notices.size() > boundedLimit) notices.removeFirst();
+        int boundedLimit = Math.max(0, Math.min(NotificationPolicy.MAX_PENDING, limit));
+        while (notices.size() > boundedLimit) {
+            int discard = 0;
+            for (int i = 1; i < notices.size(); i++)
+                if (NotificationPolicy.priority(notices.get(i)) < NotificationPolicy.priority(notices.get(discard))) discard = i;
+            notices.remove(discard);
+        }
     }
 
     public void clear() { observations.clear(); notices.clear(); }

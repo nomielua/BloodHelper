@@ -139,7 +139,7 @@ public final class GuiTextField {
             }
             if (focused && (now - blinkStartedAt) / BLINK_NANOS % 2 == 0) {
                 float caretX = textX + advances[cursor];
-                fill(graphics, caretX, textY, caretX + CARET_WIDTH, textY + lineHeight, textColor);
+                fill(graphics, caretX, textY, caretX + CARET_WIDTH, textY + lineHeight, ThemeColors.text(textColor));
             }
         } finally {
             graphics.disableScissor();
