@@ -1,118 +1,160 @@
 package ru.bloodhelper.client.gui;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.Locale;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 import ru.bloodhelper.client.BloodHelperClient;
 import ru.bloodhelper.client.config.ClientConfig;
 import ru.bloodhelper.client.hud.HudRenderer;
 import ru.bloodhelper.client.hud.HudWidgets;
 import ru.bloodhelper.client.hud.HudStyle;
+import ru.bloodhelper.client.modules.CombatHudModule;
 
 import static ru.bloodhelper.client.hud.HudStyle.tr;
 
 public final class HudEditorScreen extends Screen {
     private final Screen parent;
-    private String dragging;
-    private String selected;
-    private double grabX, grabY;
+    private final boolean combatLayout;
+    private final HudInteraction interaction = new HudInteraction();
     private HudRenderer.Bounds toolbar;
     private HudRenderer.Bounds done;
+    private HudRenderer.Bounds adaptiveButton, guidesButton, recoverButton;
+    private java.util.Map<String,HudRenderer.Bounds> toolbarLayout = java.util.Map.of();
+    private HudRenderer.Bounds cachedToolbar;
+    private int toolbarScreenWidth, toolbarScreenHeight;
 
-    public HudEditorScreen(Screen parent) {
-        super(Component.literal("BLOODHELPER • HUD"));
+    public HudEditorScreen(Screen parent) { this(parent, false); }
+    public HudEditorScreen(Screen parent, boolean combatLayout) {
+        super(Component.literal("BLOODHELPER • " + (combatLayout ? "Combat HUD" : tr("Редактор HUD", "HUD Editor"))));
         this.parent = parent;
+        this.combatLayout = combatLayout;
     }
+    public boolean combatLayout() { return combatLayout; }
 
     @Override public boolean isPauseScreen() { return false; }
 
-    @Override public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+    @Override public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        if (minecraft.level == null) super.extractBackground(g, mouseX, mouseY, delta);
+        else minecraft.gui.hud.extractDeferredSubtitles();
+    }
+
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         g.fill(0, 0, width, height, 0x600C090A);
         for (int x = width / 2 % 40; x < width; x += 40) g.fill(x, 0, x + 1, height, 0x07FFFFFF);
         for (int y = height / 2 % 40; y < height; y += 40) g.fill(0, y, width, y + 1, 0x07FFFFFF);
-        if (dragging != null) drawGuides(g);
-
-        HudRenderer.renderPreview(g);
-        String hovered = widgetAt(mouseX, mouseY);
-        int accent = BloodHelperClient.config().accent;
-        for (var entry : HudRenderer.bounds().entrySet()) {
-            var box = entry.getValue();
-            boolean active = entry.getKey().equals(selected);
-            boolean hot = entry.getKey().equals(hovered);
-            int color = active ? UiDraw.alpha(accent, 190) : hot ? 0xC9CDD0DA : 0x565F636F;
-            int x = box.x() - 2, y = box.y() - 2, w = box.width() + 4, h = box.height() + 4;
-            if (active || hot) g.renderOutline(x, y, w, h, color);
-            corners(g, x, y, w, h, color);
+        HudRenderer.renderCombatPreview(g); // Enabled modules, with placeholders for empty widgets in either layout.
+        interaction.render(g, mouseX, mouseY, false);
+        if(HudRenderer.bounds().isEmpty()) {
+            String empty=tr("Включите HUD-модули в меню.", "Enable HUD modules in the menu.");
+            var font=CustomFont.regular();
+            font.draw(g,font.ellipsize(empty,10,width-30),(width-Math.min(width-30,font.width(empty,10)))/2, height/2-5,10,HudStyle.MUTED);
         }
-
-        // Leave the entire canvas available while a widget follows the pointer.
-        if (dragging == null) drawToolbar(g, mouseX, mouseY);
-        else { toolbar = null; done = null; }
+        if (!interaction.active()) drawToolbar(g, mouseX, mouseY);
+        else { toolbar = null; done = null; adaptiveButton = guidesButton = recoverButton = null; }
     }
 
-    private void drawGuides(GuiGraphics g) {
-        var box = HudRenderer.bounds().get(dragging);
-        int accent = BloodHelperClient.config().accent;
-        boolean centeredX = box != null && Math.abs(box.x() + box.width() / 2.0 - width / 2.0) < 1;
-        boolean centeredY = box != null && Math.abs(box.y() + box.height() / 2.0 - height / 2.0) < 1;
-        g.fill(width / 2, 0, width / 2 + 1, height, centeredX ? UiDraw.alpha(accent, 115) : 0x1BFFFFFF);
-        g.fill(0, height / 2, width, height / 2 + 1, centeredY ? UiDraw.alpha(accent, 115) : 0x1BFFFFFF);
-    }
-
-    private void drawToolbar(GuiGraphics g, int mouseX, int mouseY) {
-        int panelWidth = Math.min(300, Math.max(1, Math.min(width - 20, width / 2)));
-        int panelHeight = 48;
+    private void drawToolbar(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        int panelWidth = Math.min(344, Math.max(1, width - 20));
+        int panelHeight = Math.min(68, Math.max(1, height - 12));
         toolbar = freeToolbar(panelWidth, panelHeight);
         int x = toolbar.x(), y = toolbar.y();
-        UiDraw.border(g, x, y, panelWidth, panelHeight, 4, 0xF5100D0E, 0xFF403336);
-        int buttonWidth = Math.min(57, Math.max(36, panelWidth / 5));
-        done = new HudRenderer.Bounds(x + panelWidth - buttonWidth - 9, y + 11, buttonWidth, 26);
+        UiDraw.border(g, x, y, panelWidth, panelHeight, 6, ThemeColors.surface(0xF519191C), ThemeColors.surface(0xFF35353B));
+        int accent = BloodHelperClient.config().accent;
+        if (panelWidth > 2 && panelHeight > 12)
+            g.fill(x + 1, y + 6, x + 2, y + panelHeight - 6, UiDraw.alpha(accent, 190));
+        g.enableScissor(x, y, x + panelWidth, y + panelHeight);
+        var regular = CustomFont.regular();
+        var medium = CustomFont.medium();
+        int inset = Math.min(6, Math.max(0, (panelWidth - 1) / 2));
+        int buttonWidth = Math.min(44, Math.max(1, panelWidth - inset * 2));
+        int buttonHeight = Math.min(16, Math.max(1, panelHeight - 8));
+        done = new HudRenderer.Bounds(x + panelWidth - buttonWidth - inset, y + Math.min(4, panelHeight - buttonHeight), buttonWidth, buttonHeight);
         boolean overDone = done.contains(mouseX, mouseY);
-        UiDraw.border(g, done.x(), done.y(), done.width(), done.height(), 5,
-                overDone ? 0xFF422226 : 0xFF261A1D,
-                overDone ? UiDraw.alpha(BloodHelperClient.config().accent, 160) : 0xFF4A3438);
-        String finish = "Done";
-        HudStyle.strong(g, finish, done.x() + (done.width() - HudStyle.strongWidth(finish)) / 2,
-                done.y() + 8, HudStyle.TEXT, false);
+        UiDraw.border(g, done.x(), done.y(), done.width(), done.height(), 2,
+                ThemeColors.surface(overDone ? 0xFF2D2528 : 0xFF252528), overDone ? UiDraw.alpha(accent, 160) : ThemeColors.surface(0xFF3C3C42));
+        String finish = tr("Готово", "Done");
+        finish = medium.ellipsize(finish, 8, Math.max(0, buttonWidth - 6));
+        medium.draw(g, finish, done.x() + (done.width() - medium.width(finish, 8)) / 2,
+                done.y() + 3, 8, HudStyle.TEXT);
 
-        int textWidth = Math.max(0, done.x() - x - 20);
-        UiIcons.draw(g, "hud", x + 10, y + 6, 13, BloodHelperClient.config().accent);
-        String title = selected == null ? "HUD Editor" : selectionLabel();
-        HudStyle.strong(g, HudStyle.fitStrong(title, textWidth - 19), x + 29, y + 7, HudStyle.TEXT, false);
-        HudStyle.label(g, HudStyle.fitLabel(tr("Перетащи блок · Колесо — масштаб", "Drag a widget · Scroll to scale"), textWidth),
-                x + 10, y + 22, HudStyle.MUTED, false);
-        HudStyle.label(g, HudStyle.fitLabel(tr("R — сбросить · Esc — сохранить", "R — reset · Esc — save"), textWidth),
-                x + 10, y + 34, HudStyle.FAINT, false);
+        float titleWidth = Math.max(0, done.x() - x - 17);
+        String title = interaction.selectedCount() > 1 ? tr("Выбрано: ", "Selected: ") + interaction.selectedCount() : interaction.selected() == null ? (combatLayout ? tr("Боевой HUD", "Combat HUD") : tr("Обычный HUD", "Normal HUD")) : selectionLabel(titleWidth);
+        medium.draw(g, medium.ellipsize(title, 8.5f, titleWidth), x + 9, y + 6, 8.5f, HudStyle.TEXT);
+        adaptiveButton = guidesButton = recoverButton = null;
+        if (panelWidth >= 250 && panelHeight >= 62) {
+            int width = (panelWidth - 26) / 3;
+            adaptiveButton = toolbarButton(g, x+8, y+27, width,
+                    tr("Адаптация: ", "Adaptive: ") + (BloodHelperClient.config().hudEditor.adaptive ? tr("да", "on") : tr("нет", "off")), mouseX, mouseY);
+            guidesButton = toolbarButton(g, x+13+width, y+27, width,
+                    tr("Направляющие: ", "Guides: ") + (BloodHelperClient.config().hudEditor.guides ? tr("да", "on") : tr("нет", "off")), mouseX, mouseY);
+            recoverButton = toolbarButton(g, x+18+width*2, y+27, width, tr("Вернуть на экран", "Return to screen"), mouseX, mouseY);
+        }
+        String hint = tr("Shift: выбор · Края: размер · Ctrl+Z: отмена · Alt: без магнита",
+                "Shift: select · Edges: resize · Ctrl+Z: undo · Alt: free move");
+        regular.draw(g, regular.ellipsize(hint, 7.5f, Math.max(0, panelWidth - 18)),
+                x + 9, y + Math.max(28,panelHeight - 15), 7.5f, HudStyle.MUTED);
+        g.disableScissor();
     }
 
-    private String selectionLabel() {
+    private HudRenderer.Bounds toolbarButton(GuiGraphicsExtractor g,int x,int y,int width,String text,int mx,int my) {
+        var box = new HudRenderer.Bounds(x,y,width,17);
+        boolean hover = box.contains(mx,my);
+        UiDraw.border(g,x,y,width,17,3,ThemeColors.surface(hover?0xFF353039:0xFF28282E),ThemeColors.surface(0xFF45454C));
+        var font = CustomFont.regular();
+        String label = font.ellipsize(text,7.5f,width-8);
+        font.draw(g,label,x+(width-font.width(label,7.5f))/2,y+4,7.5f,HudStyle.TEXT);
+        return box;
+    }
+
+    private String selectionLabel(float availableWidth) {
+        String selected = interaction.selected();
         String name = HudWidgets.get(selected, BloodHelperClient.config()).title();
-        return name + " · " + String.format(Locale.ROOT, "%.0f%%", position(selected).scale * 100);
+        if (selected.startsWith("itemCounter.")) {
+            var id = net.minecraft.resources.Identifier.tryParse(selected.substring("itemCounter.".length()));
+            if (id != null && net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(id))
+                name = UiLanguage.text(new net.minecraft.world.item.ItemStack(
+                        net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(id)).getHoverName());
+        }
+        String scale = " · " + String.format(Locale.ROOT, "%.0f%%", position(selected).scale / ClientConfig.DEFAULT_HUD_SCALE * 100);
+        var font = CustomFont.medium();
+        return font.ellipsize(name, 8.5f, Math.max(0, availableWidth - font.width(scale, 8.5f))) + scale;
     }
 
     private HudRenderer.Bounds freeToolbar(int w, int h) {
+        if(cachedToolbar!=null && cachedToolbar.width()==w && cachedToolbar.height()==h
+                && toolbarScreenWidth==width && toolbarScreenHeight==height && toolbarLayout.equals(HudRenderer.bounds()))return cachedToolbar;
+        toolbarLayout=java.util.Map.copyOf(HudRenderer.bounds());toolbarScreenWidth=width;toolbarScreenHeight=height;
+        cachedToolbar=findFreeToolbar(w,h);return cachedToolbar;
+    }
+
+    private HudRenderer.Bounds findFreeToolbar(int w, int h) {
         int left = Math.min(10, Math.max(0, width - w));
         int right = Math.max(0, width - w - 10);
         int top = Math.min(10, Math.max(0, height - h));
         int bottom = Math.max(0, height - h - 10);
         int center = Math.max(0, (width - w) / 2);
-        var choices = new HudRenderer.Bounds[] {
-                new HudRenderer.Bounds(center, bottom, w, h),
-                new HudRenderer.Bounds(center, top, w, h),
-                new HudRenderer.Bounds(left, bottom, w, h),
-                new HudRenderer.Bounds(right, bottom, w, h),
-                new HudRenderer.Bounds(left, top, w, h),
-                new HudRenderer.Bounds(right, top, w, h),
-                new HudRenderer.Bounds(center, Math.max(0, (height - h) / 2), w, h)
-        };
-        HudRenderer.Bounds best = choices[0];
+        var columns = new LinkedHashSet<Integer>();
+        columns.add(center); columns.add(left); columns.add(right);
+        var rows = new LinkedHashSet<Integer>();
+        rows.add(bottom); rows.add(top);
+        // Also check gaps beside user-positioned blocks instead of jumping straight to the center.
+        for (var box : HudRenderer.bounds().values()) {
+            if(columns.size()>=32 || rows.size()>=32)break;
+            columns.add(Math.clamp(box.x() - w - 8, 0, Math.max(0, width - w)));
+            columns.add(Math.clamp(box.x() + box.width() + 8, 0, Math.max(0, width - w)));
+            rows.add(Math.clamp(box.y() - h - 8, 0, Math.max(0, height - h)));
+            rows.add(Math.clamp(box.y() + box.height() + 8, 0, Math.max(0, height - h)));
+        }
+        rows.add(Math.max(0, (height - h) / 2));
+        HudRenderer.Bounds best = new HudRenderer.Bounds(center, bottom, w, h);
         long score = Long.MAX_VALUE;
-        for (var candidate : choices) {
+        for (int y : rows) for (int x : columns) {
+            var candidate = new HudRenderer.Bounds(x, y, w, h);
             long overlap = 0;
             for (var box : HudRenderer.bounds().values()) {
                 int overlapWidth = Math.max(0, Math.min(candidate.x() + w, box.x() + box.width() + 6) - Math.max(candidate.x(), box.x() - 6));
@@ -120,106 +162,47 @@ public final class HudEditorScreen extends Screen {
                 overlap += (long) overlapWidth * overlapHeight;
             }
             if (overlap < score) { score = overlap; best = candidate; }
-            if (score == 0) break;
+            if (score == 0) return best;
         }
         return best;
     }
 
-    private static void corners(GuiGraphics g, int x, int y, int w, int h, int color) {
-        int length = Math.min(5, Math.min(w, h) / 2);
-        for (int dx : new int[] {0, w - 1}) {
-            int armX = dx == 0 ? x : x + w - length;
-            g.fill(armX, y, armX + length, y + 1, color);
-            g.fill(armX, y + h - 1, armX + length, y + h, color);
-            g.fill(x + dx, y, x + dx + 1, y + length, color);
-            g.fill(x + dx, y + h - length, x + dx + 1, y + h, color);
-        }
-    }
-
-    private String widgetAt(double x, double y) {
-        // Match painting order if the user places widgets on top of one another.
-        var entries = new ArrayList<>(HudRenderer.bounds().entrySet());
-        for (int i = entries.size() - 1; i >= 0; i--) {
-            var entry = entries.get(i);
-            if (entry.getValue().contains(x, y)) return entry.getKey();
-        }
-        return null;
-    }
-
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-        if (event.button() == 0) {
+        if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
             if (done != null && done.contains(event.x(), event.y())) { onClose(); return true; }
+            if (adaptiveButton != null && adaptiveButton.contains(event.x(),event.y())) { interaction.toggleAdaptive(); return true; }
+            if (guidesButton != null && guidesButton.contains(event.x(),event.y())) { interaction.toggleGuides(); return true; }
+            if (recoverButton != null && recoverButton.contains(event.x(),event.y())) { interaction.recoverPositions(); return true; }
             if (toolbar != null && toolbar.contains(event.x(), event.y())) return true;
-            selected = widgetAt(event.x(), event.y());
-            if (selected != null) {
-                dragging = selected;
-                var box = HudRenderer.bounds().get(selected);
-                grabX = event.x() - box.x();
-                grabY = event.y() - box.y();
-                return true;
-            }
         }
-        return super.mouseClicked(event, doubled);
+        return interaction.click(event, false) || super.mouseClicked(event, doubled);
     }
-
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (dragging == null || event.button() != 0) return super.mouseDragged(event, dx, dy);
-        var box = HudRenderer.bounds().get(dragging);
-        if (box == null) return false;
-        var p = position(dragging);
-        var config = BloodHelperClient.config();
-        var widget = HudWidgets.get(dragging, config);
-        String align = widget.alignment();
-        boolean bottom = widget.bottom();
-        double x = Math.clamp(event.x() - grabX, 0, Math.max(0, width - box.width()));
-        double y = Math.clamp(event.y() - grabY, 0, Math.max(0, height - box.height()));
-        if (box.width() <= width && Math.abs(x + box.width() / 2.0 - width / 2.0) < 4) x = (width - box.width()) / 2.0;
-        if (box.height() <= height && Math.abs(y + box.height() / 2.0 - height / 2.0) < 4) y = (height - box.height()) / 2.0;
-        p.x = (x + (align.equals("CENTER") ? box.width() / 2.0 : align.equals("RIGHT") ? box.width() : 0)) / Math.max(1, width);
-        p.y = bottom ? 1 - (y + box.height()) / Math.max(1, height) : y / Math.max(1, height);
-        return true;
+        return interaction.drag(event, width, height) || super.mouseDragged(event, dx, dy);
     }
-
     @Override public boolean mouseReleased(MouseButtonEvent event) {
-        if (dragging != null && event.button() == 0) {
-            dragging = null;
-            BloodHelperClient.saveConfig();
-            return true;
-        }
-        return super.mouseReleased(event);
+        return interaction.release(event) || super.mouseReleased(event);
     }
-
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-        if (dragging != null || toolbar != null && toolbar.contains(x, y)) return false;
-        String target = widgetAt(x, y);
-        if (target == null || vertical == 0) return false;
-        selected = target;
-        var p = position(target);
-        p.scale = Math.clamp(p.scale + vertical * .05, .5, 2);
-        BloodHelperClient.saveConfig();
-        return true;
+        if (toolbar != null && toolbar.contains(x,y)) return false;
+        return interaction.scroll(x,y,vertical);
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
-        if (event.key() == GLFW.GLFW_KEY_R) {
-            var config = BloodHelperClient.config();
-            HudWidgets.reset(config);
-            dragging = null;
-            selected = null;
-            BloodHelperClient.saveConfig();
-            return true;
-        }
+        if (interaction.keyPressed(event,false)) return true;
         return super.keyPressed(event);
     }
 
     @Override public void onClose() {
-        dragging = null;
+        interaction.finish();
         BloodHelperClient.saveConfig();
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
+
+    @Override public void removed() { interaction.finish(); }
 
     private ClientConfig.HudPosition position(String key) {
         var config = BloodHelperClient.config();
-        return HudWidgets.get(key, config).position();
+        return CombatHudModule.editableWidget(key, config).position();
     }
 }

@@ -2,12 +2,36 @@
   "schemaVersion": 1,
   "id": "bloodhelper",
   "version": "${version}",
-  "name": "BLOODHELPER",
-  "description": "Visual client: cooldowns, armor, item counters, notifications, performance, session statistics and music HUD.",
-  "authors": ["nomielua"],
+  "name": "${displayName}",
+  "description": "Visual client: customizable HUD, effects, Liquid Glass, movable armor and item widgets, death recap, chat tools and Windows music integration for Minecraft 26.3.",
+  "authors": [
+    "nomielua"
+  ],
+  "license": [
+    "LicenseRef-BloodHelper-Proprietary",
+    "LGPL-3.0-or-later"
+  ],
   "environment": "client",
   "icon": "assets/bloodhelper/icon.png",
-  "entrypoints": { "client": ["ru.bloodhelper.client.BloodHelperClient"] },
-  "mixins": ["bloodhelper.mixins.json"],
-  "depends": { "fabricloader": ">=0.18.6", "minecraft": "1.21.11", "java": ">=21", "fabric-api": "*" }
+  "entrypoints": {
+    "client": [
+      "ru.bloodhelper.client.BloodHelperClient"
+    ]
+  },
+  "mixins": [
+    "bloodhelper.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "advanced_reach_display": "*"
+  },
+  "custom": {
+    "bloodhelper:distribution": "${distribution}"
+  },
+  "accessWidener": "bloodhelper.accesswidener"
 }

@@ -1,30 +1,56 @@
 plugins {
-    id "net.fabricmc.fabric-loom-remap" version "1.17.19"
+    id "net.fabricmc.fabric-loom" version "1.19.3"
 }
-version = "1.1.0+1.21.11"
+version = "1.4.2-offline"
 group = "ru.bloodhelper"
+loom { accessWidenerPath = file("src/main/resources/bloodhelper.accesswidener") }
 base { archivesName = "BloodHelper" }
 repositories { mavenCentral() }
 dependencies {
-    minecraft "com.mojang:minecraft:1.21.11"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:0.19.5"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:0.141.6+1.21.11"
+
+    minecraft "com.mojang:minecraft:26.3"
+    // Test against the user's production loader; newer versions remain selectable for checks.
+    implementation "net.fabricmc:fabric-loader:${providers.gradleProperty('fabricLoaderVersion').getOrElse('0.19.5')}"
+    implementation "net.fabricmc.fabric-api:fabric-api:0.163.0+26.3"
+    implementation "org.tukaani:xz:1.10"
+    include "org.tukaani:xz:1.10"
+    implementation "com.googlecode.soundlibs:mp3spi:1.9.5.4"
+    include "com.googlecode.soundlibs:mp3spi:1.9.5.4"
+    implementation "com.googlecode.soundlibs:vorbisspi:1.0.3.3"
+    include "com.googlecode.soundlibs:vorbisspi:1.0.3.3"
+    implementation "com.googlecode.soundlibs:jlayer:1.0.1.4"
+    include "com.googlecode.soundlibs:jlayer:1.0.1.4"
+    implementation "com.googlecode.soundlibs:jorbis:0.0.17.4"
+    include "com.googlecode.soundlibs:jorbis:0.0.17.4"
+    implementation "com.googlecode.soundlibs:tritonus-share:0.3.7.4"
+    include "com.googlecode.soundlibs:tritonus-share:0.3.7.4"
     testImplementation platform("org.junit:junit-bom:5.11.4")
     testImplementation "org.junit.jupiter:junit-jupiter"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }
 processResources {
+    doFirst { delete(layout.buildDirectory.file('resources/main/assets/bloodhelper/font/cjk.ttf')) }
+    inputs.property "distribution", "fabric"
     inputs.property "version", project.version
-    filesMatching("fabric.mod.json") { expand "version": project.version }
+    filesMatching("fabric.mod.json") { expand "version": project.version, "distribution": "fabric", "displayName": "BLOODHELPER" }
 }
 tasks.withType(JavaCompile).configureEach {
-    options.release = 21
+    options.incremental = false
+    options.release = 25
     options.encoding = "UTF-8"
+    options.compilerArgs += ["-Xmaxerrs", "1000"]
 }
-java { withSourcesJar(); sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
+java { withSourcesJar(); sourceCompatibility = JavaVersion.VERSION_25; targetCompatibility = JavaVersion.VERSION_25 }
 jar {
+    from('LICENSE')
+    from('LICENSING.md') { into 'META-INF' }
     from('THIRD_PARTY_NOTICES.md') { into 'META-INF' }
+    from('docs/licenses') { into 'META-INF/licenses'; exclude '**/*.java', '**/*.kt' }
+}
+tasks.named('sourcesJar') {
+    from('LICENSE')
+    from('LICENSING.md')
+    from('THIRD_PARTY_NOTICES.md')
     from('docs/licenses') { into 'META-INF/licenses' }
 }
 test { useJUnitPlatform() }
@@ -34,27 +60,3 @@ tasks.register('mediaProtocolTest', JavaExec) {
     mainClass = 'ru.bloodhelper.client.music.MediaBackendSelfTest'
 }
 check.dependsOn mediaProtocolTest
-
-// An isolated, opt-in development client for screenshots; never packaged in the mod.
-if (project.hasProperty('smoke')) {
-    sourceSets {
-        smoke {
-            compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
-            runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
-        }
-    }
-    loom {
-        mods {
-            bloodhelper { sourceSet sourceSets.main }
-            bloodhelper_smoke { sourceSet sourceSets.smoke }
-        }
-        runs {
-            client {
-                source sourceSets.smoke
-                runDir 'run-smoke'
-                programArgs '--width', '1280', '--height', '800'
-            }
-        }
-    }
-    tasks.named('runClient') { dependsOn tasks.named('smokeClasses') }
-}

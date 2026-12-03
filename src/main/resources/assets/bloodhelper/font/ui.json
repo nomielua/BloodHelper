@@ -11,6 +11,16 @@
       ]
     },
     {
+      "type": "ttf",
+      "file": "bloodhelper:cjk.ttf",
+      "size": 13.0,
+      "oversample": 2.0,
+      "shift": [
+        0,
+        0
+      ]
+    },
+    {
       "type": "reference",
       "id": "minecraft:default"
     }

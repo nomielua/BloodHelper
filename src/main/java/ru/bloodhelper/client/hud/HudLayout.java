@@ -1,12 +1,24 @@
 package ru.bloodhelper.client.hud;
 
+import ru.bloodhelper.client.config.ClientConfig;
+
 /** Shared geometry for painting, editor bounds and music controls. */
 public final class HudLayout {
     public record Placement(int x, int y, int width, int height, double scale) {}
     private HudLayout() {}
 
+    /** Quantize both edges identically so adjacent controls cannot overlap after scaling. */
+    public static Placement clip(Placement box, int x, int y, int width, int height) {
+        if (width <= 0 || height <= 0 || !Double.isFinite(box.scale()) || box.scale() <= 0) return null;
+        int left = Math.max(box.x(), box.x() + (int)Math.round(x * box.scale()));
+        int top = Math.max(box.y(), box.y() + (int)Math.round(y * box.scale()));
+        int right = Math.min(box.x() + box.width(), box.x() + (int)Math.round((x + width) * box.scale()));
+        int bottom = Math.min(box.y() + box.height(), box.y() + (int)Math.round((y + height) * box.scale()));
+        return right > left && bottom > top ? new Placement(left, top, right - left, bottom - top, box.scale()) : null;
+    }
+
     public static double scale(int screenWidth, int screenHeight, int width, int height, double requested) {
-        double safe = Double.isFinite(requested) ? Math.clamp(requested, .5, 2) : 1;
+        double safe = Double.isFinite(requested) ? Math.clamp(requested, ClientConfig.MIN_HUD_SCALE, ClientConfig.MAX_HUD_SCALE) : ClientConfig.DEFAULT_HUD_SCALE;
         // Minecraft GUI Scale changes the logical viewport. Keep the default eight-widget
         // layout proportional on small viewports, while retaining each user's scale multiplier.
         safe *= Math.min(1, Math.min(Math.max(1, screenWidth) / 640.0, Math.max(1, screenHeight) / 400.0));

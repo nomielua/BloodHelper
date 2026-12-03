@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 /** Bounded LRC parser: centiseconds/milliseconds, multiple stamps, offsets and empty cues. */
 public final class LrcParser {
     private static final Pattern STAMP = Pattern.compile("\\[(\\d{1,3}):([0-5]\\d)(?:[.:](\\d{1,3}))?]");
-    private static final Pattern OFFSET = Pattern.compile("(?im)^\\s*\\[offset:([+-]?\\d{1,7})]\\s*$");
+    private static final Pattern OFFSET = Pattern.compile("(?im)^[\\h\\uFEFF]*\\[offset:([+-]?\\d{1,7})]\\h*$");
     private static final Pattern WORD_STAMP = Pattern.compile("<\\d{1,3}:[0-5]\\d(?:[.:]\\d{1,3})?>");
     private static final int MAX_CUES = 8192;
 
@@ -32,16 +32,19 @@ public final class LrcParser {
                 long millis = fraction == null ? 0 : Long.parseLong((fraction + "000").substring(0, 3));
                 long time = Long.parseLong(matcher.group(1)) * 60_000L + Long.parseLong(matcher.group(2)) * 1000L + millis;
                 // Positive LRC offset advances the lyrics relative to the audio clock.
-                timestamps.add(Math.max(0, time - offset));
+                // Keep signed anchors: clamping joins unrelated pre-roll cues.
+                // A user's negative offset can bring these cues back into playback.
+                timestamps.add(time - offset);
                 end = matcher.end();
                 if (timestamps.size() >= 64) break;
             }
             if (timestamps.isEmpty()) continue;
-            String text = WORD_STAMP.matcher(line.substring(end)).replaceAll("")
-                    .replaceAll("§.", "").replaceAll("[\\p{Cntrl}]", " ").strip();
-            if (text.codePointCount(0, text.length()) > 512) text = text.substring(0, text.offsetByCodePoints(0, 512));
+            String rawText=line.substring(end);
             for (long time : timestamps) {
-                result.add(new LyricLine(time, text));
+                LyricLine cue=WordTiming.enhanced(rawText,time,time-timestamps.getFirst()-offset);
+                String text=cue.text();
+                if(text.codePointCount(0,text.length())>512)cue=new LyricLine(time,text.substring(0,text.offsetByCodePoints(0,512)));
+                result.add(cue);
                 if (result.size() >= MAX_CUES) break;
             }
             if (result.size() >= MAX_CUES) break;
@@ -56,7 +59,7 @@ public final class LrcParser {
                 String text = previous.text().isBlank() ? line.text() : line.text().isBlank() || line.text().equals(previous.text())
                         ? previous.text() : previous.text() + " / " + line.text();
                 if (text.length() > 1024) text = previous.text();
-                merged.add(new LyricLine(line.timestampMs(), text));
+                merged.add(new LyricLine(line.timestampMs(), text, text.equals(previous.text())?previous.words():text.equals(line.text())?line.words():List.of()));
             } else merged.add(line);
         }
         return List.copyOf(merged);
@@ -69,7 +72,7 @@ public final class LrcParser {
             LyricLine line = original.get(i);
             long duration = i + 1 < original.size() ? original.get(i + 1).timestampMs() - line.timestampMs() : 4000;
             String[] words = line.text().split("\\s+");
-            if (words.length <= 5 || duration < 900) { split.add(line); continue; }
+            if (line.wordTimed() || words.length <= 5 || duration < 900) { split.add(line); continue; }
             int chunks = Math.min((words.length + 2) / 3, Math.min(12, (int) (duration / 450)));
             int wordsPerChunk = (words.length + chunks - 1) / chunks;
             chunks = (words.length + wordsPerChunk - 1) / wordsPerChunk;

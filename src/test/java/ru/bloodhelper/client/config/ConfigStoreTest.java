@@ -8,6 +8,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ConfigStoreTest {
     @TempDir Path temporary;
+    @Test void newBaselineMigratesAnExplicitOldSeventyPercentToOne() throws Exception {
+        Path dir=temporary.resolve("bloodhelper");Files.createDirectories(dir);
+        Files.writeString(dir.resolve("client.json"),"{\"schemaVersion\":3,\"guiScale\":0.7}");
+        ConfigStore.init(temporary);assertEquals(1,ConfigStore.get().guiScale,.00001);
+        ConfigStore.save();ConfigStore.init(temporary);assertEquals(1,ConfigStore.get().guiScale,.00001);
+    }
+    @Test void queuedSettingsUseImmutableLatestSnapshotAndFlushBeforeReload() throws Exception {
+        ConfigStore.init(temporary);
+        for(int i=0;i<20;i++) { ConfigStore.get().glassBlur=i%17; ConfigStore.requestSave(); }
+        ConfigStore.get().glassBlur=13;ConfigStore.requestSave();
+        ConfigStore.get().glassBlur=2; // not requested: the writer must never read mutable current state
+        ConfigStore.flush();
+        ConfigStore.init(temporary);
+        assertEquals(13,ConfigStore.get().glassBlur);
+        ConfigStore.get().glassBlur=7;ConfigStore.requestSave();
+        ConfigStore.get().glassBlur=8;ConfigStore.save();
+        ConfigStore.init(temporary);assertEquals(8,ConfigStore.get().glassBlur);
+    }
     @Test void corruptConfigIsPreservedAndDefaultsRemainUsable() throws Exception {
         Path directory = temporary.resolve("bloodhelper");
         Files.createDirectories(directory);
@@ -80,7 +98,7 @@ class ConfigStoreTest {
         ClientConfig c = ConfigStore.get();
         assertEquals(0xFF43785F, c.accent);
         assertEquals(0xFF20100C, c.backgroundColor);
-        assertEquals(.85, c.guiScale);
+        assertEquals(.85 / .70, c.guiScale, .00001);
         assertFalse(c.cooldowns.enabled);
         assertEquals("RIGHT", c.cooldowns.alignment);
         assertTrue(c.cooldowns.bottom);
@@ -90,11 +108,11 @@ class ConfigStoreTest {
         assertEquals(750, c.music.lyricOffsetMs);
         assertEquals(.73, c.music.position.x);
         assertEquals(1.25, c.music.position.scale);
-        assertTrue(c.armor.enabled);
-        assertTrue(c.itemCounter.enabled);
-        assertTrue(c.notifications.enabled);
-        assertTrue(c.performance.enabled);
-        assertTrue(c.session.enabled);
+        assertFalse(c.armor.enabled);
+        assertFalse(c.itemCounter.enabled);
+        assertFalse(c.notifications.enabled);
+        assertFalse(c.performance.enabled);
+        assertFalse(c.session.enabled);
         assertFalse(c.notifications.sound);
         assertEquals("FFA", c.session.mode);
         assertEquals(java.util.List.of("minecraft:totem_of_undying", "minecraft:ender_pearl",
@@ -141,7 +159,7 @@ class ConfigStoreTest {
         ConfigStore.saveProfile("Meetups HUD");
 
         ConfigStore.init(temporary); // Only the profile exists; the live config starts with defaults.
-        assertTrue(ConfigStore.get().armor.enabled);
+        assertFalse(ConfigStore.get().armor.enabled);
         assertEquals("FFA", ConfigStore.get().session.mode);
         assertTrue(ConfigStore.loadProfile("Meetups HUD"));
         ConfigStore.init(temporary); // Loading also saves the active config for the next launch.
@@ -208,7 +226,7 @@ class ConfigStoreTest {
         assertEquals(1, c.armor.warnPercent);
         assertEquals(new ClientConfig.ItemCounterSettings().position.x, c.itemCounter.position.x);
         assertEquals(1, c.itemCounter.position.y);
-        assertEquals(1, c.itemCounter.position.scale);
+        assertEquals(.65, c.itemCounter.position.scale);
         assertEquals("CENTER", c.itemCounter.alignment);
         assertEquals(64, c.itemCounter.lowCount);
         assertEquals(java.util.List.of("minecraft:arrow", "minecraft:ender_pearl", "minecraft:golden_apple",
@@ -218,7 +236,7 @@ class ConfigStoreTest {
         assertEquals(1, c.notifications.effectSeconds);
         assertEquals(10, c.notifications.durationSeconds);
         assertEquals(1, c.notifications.maxVisible);
-        assertEquals(.5, c.performance.position.scale);
+        assertEquals(.35, c.performance.position.scale);
         assertEquals("FFA", c.session.mode);
         assertEquals("{killer} killed {victim}", c.session.killMessageTemplate);
         c.itemCounter.items.clear();
@@ -246,5 +264,70 @@ class ConfigStoreTest {
         c.sanitize();
         assertEquals(4, c.itemCounter.items.size());
         assertEquals("", c.session.killMessageTemplate);
+    }
+    @Test void compactMigrationPreservesCustomScalesAndLanguageAcrossRestart() throws Exception {
+        Path directory = temporary.resolve("bloodhelper"); Files.createDirectories(directory);
+        Files.writeString(directory.resolve("client.json"), """
+            {"schemaVersion":2,"language":"en",
+             "music":{"position":{"x":0.42,"y":0.14,"scale":1}},
+             "armor":{"position":{"x":0.21,"y":0.67,"scale":1.4}},
+             "session":{"mode":"SMP","position":{"x":0.9,"y":0.4,"scale":0.5}}}
+            """);
+        ConfigStore.init(temporary); var c=ConfigStore.get();
+        assertEquals(4,c.schemaVersion); assertEquals("en",c.language);
+        assertEquals(.65,c.music.position.scale); assertEquals(.42,c.music.position.x);
+        assertEquals(1.4,c.armor.position.scale); assertEquals(.5,c.session.position.scale);
+        assertEquals("SMP",c.session.mode);
+        c.music.position.scale=1; c.language="ru"; ConfigStore.save(); ConfigStore.init(temporary);
+        assertEquals(1,ConfigStore.get().music.position.scale); // Migration must not run again.
+        assertEquals("ru",ConfigStore.get().language);
+        ConfigStore.saveProfile("Язык"); ConfigStore.get().language="en";
+        assertTrue(ConfigStore.loadProfile("Язык")); assertEquals("ru",ConfigStore.get().language);
+    }
+
+    @Test void legacyConfigGainsNewModulesAndProfilePersistsTheirChoices() throws Exception {
+        Path dir = temporary.resolve("bloodhelper");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("client.json"), "{\"schemaVersion\":3,\"notifications\":{\"effectWarnings\":false},\"music\":{\"position\":{\"scale\":0.8}}}");
+        ConfigStore.init(temporary);
+        var c = ConfigStore.get();
+        assertFalse(c.notifications.effectWarnings);
+        assertFalse(c.effects.enabled);
+        assertEquals(.65, c.effects.position.scale);
+        assertEquals(.8, c.music.position.scale);
+        c.effects.enabled = false;
+        c.effects.hideVanilla = true;
+        c.effects.position.scale = .4;
+        c.deathRecap.showCoordinates = false;
+        c.deathRecap.historyLimit = 7;
+        c.chatTools.timestamps = false;
+        c.chatTools.groupDuplicates = false;
+        c.chatTools.maxMessages = 750;
+        ConfigStore.saveProfile("Visual 1_2");
+        ConfigStore.init(temporary);
+        assertTrue(ConfigStore.loadProfile("Visual 1_2"));
+        var loaded = ConfigStore.get();
+        assertFalse(loaded.effects.enabled);
+        assertTrue(loaded.effects.hideVanilla);
+        assertEquals(.4, loaded.effects.position.scale);
+        assertFalse(loaded.deathRecap.showCoordinates);
+        assertEquals(7, loaded.deathRecap.historyLimit);
+        assertFalse(loaded.chatTools.timestamps);
+        assertFalse(loaded.chatTools.groupDuplicates);
+        assertEquals(750, loaded.chatTools.maxMessages);
+    }
+    @Test void invalidNewSettingsAreClampedAndNullSectionsRestored() {
+        var c = new ClientConfig();
+        c.effects.maxVisible = Integer.MAX_VALUE;
+        c.deathRecap.historyLimit = 0;
+        c.chatTools.maxMessages = Integer.MAX_VALUE;
+        c.sanitize();
+        assertEquals(12, c.effects.maxVisible);
+        assertEquals(1, c.deathRecap.historyLimit);
+        assertEquals(2000, c.chatTools.maxMessages);
+        c.effects = null; c.deathRecap = null; c.chatTools = null;
+        c.sanitize();
+        assertNotNull(c.effects);
+        assertNotNull(c.deathRecap); assertNotNull(c.chatTools);
     }
 }
