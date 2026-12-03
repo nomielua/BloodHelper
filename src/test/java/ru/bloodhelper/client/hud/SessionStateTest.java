@@ -83,7 +83,8 @@ class SessionStateTest {
         assertFalse(FfaKillReceipt.parse(DENIED).orElseThrow().rewarded());
         assertTrue(FfaKillReceipt.parse("§a" + REWARD.replace("HumsterMangok", "§6HumsterMangok")).isPresent());
         assertTrue(FfaKillReceipt.parse(REWARD.replace("18 монет", "36 монет").replace("x1.5", "x3.0")).isPresent());
-        assertTrue(FfaKillReceipt.parse(REWARD.replace(" с множителем x1.5", "")).isEmpty());
+        assertTrue(FfaKillReceipt.parse(REWARD.replace(" с множителем x1.5", "")).orElseThrow().rewarded());
+        assertTrue(FfaKillReceipt.parse(REWARD.replace("x1.5", "broken")).isEmpty());
         assertTrue(FfaKillReceipt.parse("Ты получил 18 монет за покупку предмета").isEmpty());
         assertTrue(FfaKillReceipt.parse("<Player> " + REWARD).isEmpty());
         assertTrue(FfaKillReceipt.parse(DENIED + " extra").isEmpty());
@@ -107,5 +108,13 @@ class SessionStateTest {
         s.tick("bloodstone|uuid", "Me", "MEETUPS", true, true, false, 15_000_000_000L);
         assertEquals(0, s.snapshot().kills());
         assertFalse(s.confirmFfa(denied, true, false, 16_000_000_000L));
+    }
+    @Test void screenshotRewardWithoutMultiplierAndRepeatedVictimCountTwoKillsOneReward() {
+        var s=new SessionState();ffa(s,0);
+        var paid=FfaKillReceipt.parse("[01:07:27] Ты получил 12 монет за убийство игрока \ue001anon1mnyplayer").orElseThrow();
+        var unpaid=FfaKillReceipt.parse("[01:07:34] За этого игрока пока нельзя получить монеты. Подожди 342\nсекунд").orElseThrow();
+        assertTrue(s.confirmFfa(paid,true,false,1));
+        assertTrue(s.confirmFfa(unpaid,true,false,2));
+        assertEquals(2,s.snapshot().kills());assertEquals(1,s.snapshot().rewardedKills());
     }
 }

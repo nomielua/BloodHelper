@@ -1,7 +1,11 @@
 # Происхождение материалов BLOODHELPER
 
+Собственный код и документация nomielua распространяются по [закрытой лицензии BloodHelper](LICENSE).
+Границы лицензии описаны в [LICENSING.md](LICENSING.md). Этот выбор не меняет
+условия сторонних частей и не заменяет отсутствующие разрешения на их распространение.
+
 Этот файл фиксирует использованные источники и сведения о лицензиях, доступные
-при подготовке проекта 12 октября 2026 года. Новые классы BLOODHELPER находятся
+при подготовке проекта и проверке 15 октября 2026 года. Новые классы BLOODHELPER находятся
 в пакете `ru.bloodhelper.client`. Minecraft, Fabric API и Fabric Loader
 используются как внешние зависимости и не включаются целиком в JAR клиента.
 
@@ -107,6 +111,12 @@ BLOODHELPER. Подробности адаптации:
 - В версии 1.0.2 логотип меню заменён изображением, присланным пользователем
   12 октября 2026 (`branding/source/user-logo-2026-10-12.png`). Убраны только
   пустые поля и внешняя подложка; буквы и цвета не перерисованы.
+- 13 октября 2026 по уточнению пользователя возвращено прежнее изображение:
+  BLOOD над HELPER, по центру. Слова разделены на полную высоту, их противоположная
+  перспектива исправлена геометрически; обе строки имеют одинаковые видимые размеры.
+  Буквы, фактура и объём не перерисованы, но пиксели готового PNG меняются при
+  геометрической обработке. Исходный файл сохранён без изменений; расположение,
+  обработка и контрольные суммы описаны в `branding/manifest.json`.
 
 Исходные изображения и сведения о происхождении сохранены в `branding/source/`,
 размеры и SHA-256 — в [branding/manifest.json](branding/manifest.json).
@@ -122,6 +132,7 @@ Bloodstone и не объявляет эти изображения своими
 | Fabric Loader | Внешний загрузчик модов. [Исходная лицензия Apache-2.0](https://github.com/FabricMC/fabric-loader/blob/master/LICENSE). |
 | Fabric API | Внешняя зависимость событий, GUI, ввода и рендера. [Исходная лицензия Apache-2.0](https://github.com/FabricMC/fabric-api/blob/1.21.11/LICENSE). |
 | Minecraft / официальные имена классов Mojang | Игра, API и имена для разработки; полные игровые файлы в JAR BLOODHELPER не распространяются. |
+| KuGou | Дополнительный внешний источник LRC-текстов: HTTPS `lyrics.kugou.com/search` и `/download`. Запросы только при включённом тексте и выборе KuGou/автоматического поиска; база текстов не распространяется. |
 | LRCLIB | Внешний сервис синхронизированных текстов песен: [lrclib.net](https://lrclib.net). Тексты запрашиваются во время работы только при включённой функции; готовая база песен в клиент не включена. |
 | Windows GSMTC | Системный API текущей медиасессии. [Документация Microsoft](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionmanager). Мост PowerShell написан для BLOODHELPER. |
 
@@ -180,3 +191,165 @@ Open Font License сохранён в `docs/licenses/OFL-Inter.txt` и вклю�
 отдельно выше. Набор не является шрифтовым или игровым кодом Delta.
 Сердце в иконке самого приложения
 по-прежнему происходит из указанных выше ресурсов Bloodstone.
+
+## Liquid Glass 1.3.1: открытые GLSL-реализации
+
+Исходники проверены 13 октября 2026 года. Оптические формулы и алгоритм размытия
+адаптированы для рендера Fabric/Minecraft 1.21.11 из двух проектов:
+
+- [Hla-aung/liquid-glass](https://github.com/Hla-aung/liquid-glass/tree/16e6c369a3f3d17857f830268a3e8713665cf7ab),
+  коммит `16e6c369a3f3d17857f830268a3e8713665cf7ab`. Использованы идеи и формулы
+  `liquid-glass/engine.ts` (ConvexCircle, градиент поверхности, нормаль, Snell и
+  толщина) и `liquid-glass/shaders.ts` (дисперсия по RGB у кромки).
+  **MIT, Copyright (c) 2026 Htet Lin Aung**.
+  [Исходная лицензия без изменений](docs/licenses/LICENSE_Hla-aung_liquid-glass.txt).
+- [ybouane/liquidglass](https://github.com/ybouane/liquidglass/blob/59af227103795f06421a96e2c7d3dceb081decd2/src/shaders.ts),
+  коммит `59af227103795f06421a96e2c7d3dceb081decd2`. Из `src/shaders.ts`
+  адаптированы девять весов separable Gaussian blur, круговой `bevelHeight`,
+  нормаль по конечным разностям, переход от размытого центра к резкой кромке,
+  Fresnel и направленные блики. README и package.json объявляют **MIT**;
+  отдельного LICENSE и copyright-уведомления в этом коммите нет.
+  [Атрибуция и стандартный текст MIT](docs/licenses/LICENSE_ybouane_liquidglass.txt),
+  [исходный package.json](docs/licenses/ybouane-liquidglass-package.json).
+  Неизвестные юридическое имя и год copyright не добавлены.
+
+В BLOODHELPER написаны Minecraft RenderPipeline/GPU lifecycle, захват текущего
+мира, работа с mip 0/mip 1 и отдельной промежуточной текстурой, материалы HUD и
+меню, цветовые преобразования и упаковка параметров GUI. Отрицательный порядок
+аргументов `smoothstep`, встречающийся в исходном веб-шейдере, не переносился.
+JavaScript, React, DOM-capture, внешние зависимости и чужие сборочные скрипты в
+клиент не включены и не выполнялись.
+
+Ссылки на формулы, отличия, ограничения и SHA-256:
+[docs/LIQUID_GLASS_RU.md](docs/LIQUID_GLASS_RU.md),
+[provenance JSON](docs/licenses/liquid-glass-provenance.json).
+Полные уведомления MIT включены в JAR через `META-INF/licenses` и в исходный архив.
+
+## Lucide: векторные кнопки музыки
+
+В `UiIcons` и `media_vector.fsh` пропорции `play`, `pause`, `skip-back`,
+`skip-forward` адаптированы из [официального репозитория Lucide](https://github.com/lucide-icons/lucide),
+коммит `440a1e1dfb1e712505308da46bead3c28b1f1398`.
+Исходные SVG сохранены в `docs/licenses/lucide-media/`; ссылки, SHA-256 и
+описание адаптации — в `docs/licenses/lucide-media-provenance.json`.
+
+В Minecraft эти четыре значка рисуются геометрически: аналитические расстояния
+до треугольников, скруглённых прямоугольников и отрезков вычисляются в GLSL
+с антиалиасингом на конечном масштабе. Для читаемости маленьких кнопок контуры
+сделаны заполненными. PNG-атлас и ванильные текстовые символы при их рендере
+не используются. Плавная волна активности — собственная векторная геометрия
+BLOODHELPER, она не измеряет звуковой сигнал проигрывателя.
+
+## Noto Sans CJK: японский, китайский и корейский текст
+
+Для символов, отсутствующих в основном шрифте, добавлен встроенный резервный
+шрифт на основе [Noto Sans CJK JP 2.004](https://github.com/notofonts/noto-cjk/releases/tag/Sans2.004),
+официальный репозиторий `notofonts/noto-cjk`, коммит
+`523d033d6cb47f4a80c58a35753646f5c3608a78`. Использован исходный
+`Sans/Variable/TTF/NotoSansCJKjp-VF.ttf`. Copyright из самого шрифта:
+`© 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.`
+
+Из variable TTF получено статическое начертание веса 400 с помощью fonttools
+4.60.1; производное семейство переименовано в **BloodHelper CJK**.
+Глифы, cmap, исходные copyright/лицензионные записи и OpenType-таблицы сохранены.
+Сборочный скрипт, исходный URL, параметры и SHA-256 находятся в
+`branding/fonts/build_cjk_font.py` и `branding/fonts/cjk_manifest.json`.
+Полный [SIL Open Font License 1.1](docs/licenses/OFL-NotoSansCJK.txt) включён
+в JAR через `META-INF/licenses`.
+
+Меню и HUD растеризуют этот TTF тем же сглаженным AWT-рендерером `CustomFont`;
+латиница и кириллица сохраняют прежний основной OTF. Выбор шрифта выполняется
+по кодовым точкам Unicode, включая суррогатные пары и комбинируемые знаки.
+Тот же файл используется как TrueType fallback для текстов в мире; системные
+шрифты не требуются. Японская локальная форма иероглифов служит общей CJK-формой.
+
+Полный исходный объединённый текст ISC/MIT сохранён без изменений в
+`docs/licenses/LICENSE_Lucide.txt` и включён в JAR как
+`META-INF/licenses/LICENSE_Lucide.txt`.
+
+## Zoomify: плавное приближение
+
+Источник — [isXander/Zoomify](https://github.com/isXander/Zoomify), тег
+**2.15.2+1.21.11**, коммит `f5f923279401eac8bbb6b7ac406c869f7377c7b2`.
+Автор — isXander; исходник объявляет **LGPL-3.0-or-later**.
+
+`ZoomState.java`, `ZoomInterpolation.java` и `ZoomGameRendererMixin.java` адаптируют интерполяцию,
+геометрические шаги колеса и компонуемое преобразование FOV. Адаптация использует
+Java, собственные настройки BLOODHELPER, удержание СКМ, ограничение до 100×,
+обработку потери фокуса и приоритет перед совпадающим биндом Quick Commands.
+Оригинальный интерфейс настроек, отдельный Zoomify и его зависимости в JAR
+BLOODHELPER не включены. Начальный масштаб BLOODHELPER по умолчанию — 2,5×;
+переходы 1,0/0,5 с используют исходные экспоненциальные кривые Zoomify.
+Сглаживание колеса не зависит от FPS и общего выключателя анимаций GUI.
+
+[Описание адаптации](docs/licenses/README_Zoomify.md),
+[точные исходные пути и SHA-256](docs/licenses/zoomify-provenance.json),
+[LGPL](docs/licenses/LICENSE_Zoomify_LGPL-3.0.txt) и
+[сопутствующий GPL](docs/licenses/LICENSE_Zoomify_GPL-3.0.txt) включены в исходный
+архив и JAR через `META-INF/licenses`. Адаптированные файлы сохраняют лицензионные
+заголовки; исходный архив содержит код и сборочные файлы для их изменения и пересборки.
+
+
+Каталог VisualHat и 63 события килл-эффектов сверены с
+[Trard/bloodstone3, 324f6828a23c26bec96e7b9749a7c8c691293966](https://github.com/Trard/bloodstone3/tree/324f6828a23c26bec96e7b9749a7c8c691293966).
+В мод включены только номера CustomModelData, идентификаторы, названия и связи моделей.
+Геометрия шляп, текстуры и аудиофайлы берутся из загруженного пользователем ресурспака;
+каталог не распространяет эти ассеты. Служебные модели инструмента 556/557
+и ванильная тыква 6013 исключены. Венок 6020 использует исходную композицию из 29 моделей.
+
+## Evolution feature adaptations
+
+Selected WorldLyrics, AbilityTrails and LootHighlight portions from Evolution
+ClickGUI 1.0.0 by darkich were adapted under permission reported by the project
+owner on 2026-10-16. Upstream states All-Rights-Reserved. See
+`META-INF/licenses/README_Evolution.md` (source: `docs/licenses/README_Evolution.md`)
+for the limited scope and provenance. These portions are not relicensed MIT.
+
+
+Attribution correction (project owner, 2026-10-16): credit the adapted WorldLyrics, AbilityTrails and LootHighlight features to Minions_. darkich integrated the GUI. Original archive metadata is historical identification, not the feature authorship claim. The previously reported permission scope is unchanged.
+
+## Better Name Visibility
+
+Adapted from Hoetty's Better Name Visibility (MIT, Copyright 2022 Hoetty). See `docs/licenses/README_BetterNameVisibility.md` and `docs/licenses/BetterNameVisibility-MIT.txt`. Source: https://codeberg.org/Hoetty/better-name-visibility
+
+## Optional local AI assistant: Qwen2.5 and llama.cpp
+
+Qwen2.5-0.5B-Instruct by Qwen Team (Apache-2.0) and llama.cpp by its contributors (MIT) are optional external components. They are downloaded only after explicit setup confirmation and are not bundled in this JAR. Model weights are used without fine-tuning. See [assistant documentation](docs/AI_ASSISTANT_RU.md), [Qwen license](docs/licenses/QWEN_APACHE_2.0.txt), and [llama.cpp license](docs/licenses/LLAMA_CPP_MIT.txt).
+
+Sources: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF and https://github.com/ggml-org/llama.cpp/releases/tag/b11719.
+
+Skins: Rudy geometry/textures retain the supplied Pyz1k archive conditions; Verity by ChocoChip67 is CC-BY-4.0. See [Skins asset provenance](docs/licenses/README_Skins.md).
+
+
+## Original HUD mods (1.1.19)
+
+AppleSkin 3.0.8+mc1.21.11 by squeek502 is included as an unmodified nested Fabric mod. Source: https://github.com/squeek502/AppleSkin . License: Unlicense; see docs/licenses/AppleSkin-UNLICENSE.txt. Its own nested libraries retain their licenses.
+
+Reach Display by Wolren is a separate, optional original mod, not copied into BloodHelper. On Minecraft 26.3 the companion mod is Advanced Reach Display by Wolren and Blueskiez77 (GPL-3.0-or-later). Native rendering and configuration remain owned by those mods.
+
+## Chat Patches integration
+
+Optional integration with the separately installed Chat Patches by OBro1961 (LGPL-3.0-only). No upstream implementation is copied or bundled by this integration. See [integration provenance](docs/licenses/README_ChatPatches.md).
+
+## ReGlass
+
+Встроенный рендер стекла адаптирован из [RedxAx/ReGlass](https://github.com/RedxAx/ReGlass), commit `352a67f8ccfbfaa709f60cc354d26ca4a5f3af78`. Copyright (c) 2025 ReStudio By RedxAx, MIT. Полный текст лицензии: `META-INF/licenses/REGLASS-LICENSE.txt`. Перенесены расчёты нормали скруглённой поверхности, преломления, дисперсии, Fresnel и блика; используется общий захват/размытие BloodHelper. При установленном внешнем ReGlass встроенный рендер отключён, используется публичный API внешнего мода.
+
+
+## XZ for Java
+
+XZ for Java 1.10 by Lasse Collin and contributors (0BSD) is bundled to decode the original CJK font without changing any glyph or rendering metrics. Source: https://github.com/tukaani-project/xz-java/tree/v1.10 . License: `META-INF/licenses/XZ-JAVA-0BSD.txt`. The CJK font retains its existing font license.
+
+
+## Local music decoding libraries
+
+The JAR includes unmodified Java Sound libraries from the soundlibs distribution:
+
+- MP3SPI 1.9.5.4 and VorbisSPI 1.0.3.3 by JavaZOOM.
+- JLayer 1.0.1.4 by JavaZOOM and contributors.
+- JOrbis 0.0.17.4, Copyright 2000 ymnk / JCraft, Inc., based on Xiph Vorbis.
+- Tritonus Share 0.3.7.4 by Matthias Pfisterer and contributors.
+
+Their source headers permit GNU Library General Public License version 2 or later; the supplied LGPL-2.1 text is in `META-INF/licenses/LICENSE_local-music_LGPL-2.1.txt`. Library JARs remain separate in `META-INF/jars`; they are not obfuscated with the private staff implementation. Replacement of these libraries and reverse engineering for debugging modifications to them are permitted under their licenses. The release's `third-party-sources/` directory contains the matching unmodified source JARs, including copyright notices.
+
+Distribution sources: https://github.com/pdudits/soundlibs and https://repo.maven.apache.org/maven2/com/googlecode/soundlibs/ .

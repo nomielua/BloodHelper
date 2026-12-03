@@ -1,11 +1,10 @@
 package ru.bloodhelper.client.gui;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -13,7 +12,7 @@ import java.util.function.Predicate;
 
 /**
  * A single-line editor drawn entirely with {@link CustomFont}. Bounds and mouse
- * events use the same local coordinates as the parent's GuiGraphics pose.
+ * events use the same local coordinates as the parent's GuiGraphicsExtractor pose.
  * The parent draws the surrounding box and manages focus between fields.
  */
 public final class GuiTextField {
@@ -106,13 +105,15 @@ public final class GuiTextField {
     public void setFocused(boolean focused) {
         if (this.focused != focused) resetBlink();
         this.focused = focused;
+        var client = Minecraft.getInstance();
+        if (client != null && client.textInputManager() != null) client.textInputManager().onTextInputFocusChange(this, focused);
         if (!focused) stopDragging();
     }
 
     public boolean isFocused() { return focused; }
     public boolean canConsumeInput() { return focused; }
 
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         if (width <= 0 || height <= 0) return;
         CustomFont font = CustomFont.regular();
         measure(font);
@@ -123,7 +124,7 @@ public final class GuiTextField {
         float lineHeight = font.lineHeight(textSize);
         float textY = y + (height - lineHeight) * 0.5f;
         float textX = x - scrollX;
-        // GuiGraphics transforms this local rectangle and intersects its scissor
+        // GuiGraphicsExtractor transforms this local rectangle and intersects its scissor
         // stack. Pop exactly our own clip, including if font drawing throws.
         graphics.enableScissor(x, y, x + width, y + height);
         try {
@@ -139,7 +140,7 @@ public final class GuiTextField {
             }
             if (focused && (now - blinkStartedAt) / BLINK_NANOS % 2 == 0) {
                 float caretX = textX + advances[cursor];
-                fill(graphics, caretX, textY, caretX + CARET_WIDTH, textY + lineHeight, textColor);
+                fill(graphics, caretX, textY, caretX + CARET_WIDTH, textY + lineHeight, ThemeColors.text(textColor));
             }
         } finally {
             graphics.disableScissor();
@@ -147,7 +148,7 @@ public final class GuiTextField {
     }
 
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-        if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+        if (event.button() != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) return false;
         if (!contains(event.x(), event.y())) {
             setFocused(false);
             return false;
@@ -174,7 +175,7 @@ public final class GuiTextField {
     }
 
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (!focused || !dragging || event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+        if (!focused || !dragging || event.button() != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) return false;
         measure(CustomFont.regular());
         keepCursorVisible();
         dragMouseX = event.x();
@@ -183,7 +184,7 @@ public final class GuiTextField {
     }
 
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (!dragging || event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+        if (!dragging || event.button() != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) return false;
         stopDragging();
         return true;
     }
@@ -215,29 +216,29 @@ public final class GuiTextField {
 
         boolean selecting = event.hasShiftDown();
         boolean byWord = event.hasControlDownWithQuirk();
-        switch (event.key()) {
-            case GLFW.GLFW_KEY_LEFT -> {
+        switch (event.shortcutKey()) {
+            case com.mojang.blaze3d.platform.InputConstants.KEYCODE_LEFT -> {
                 stopDragging();
                 int next = !selecting && !byWord && cursor != anchor ? Math.min(cursor, anchor)
                         : byWord ? previousWord(cursor) : previousCodepoint(cursor);
                 moveCursor(next, selecting);
             }
-            case GLFW.GLFW_KEY_RIGHT -> {
+            case com.mojang.blaze3d.platform.InputConstants.KEYCODE_RIGHT -> {
                 stopDragging();
                 int next = !selecting && !byWord && cursor != anchor ? Math.max(cursor, anchor)
                         : byWord ? nextWord(cursor) : nextCodepoint(cursor);
                 moveCursor(next, selecting);
             }
-            case GLFW.GLFW_KEY_HOME -> {
+            case com.mojang.blaze3d.platform.InputConstants.KEYCODE_HOME -> {
                 stopDragging();
                 moveCursor(0, selecting);
             }
-            case GLFW.GLFW_KEY_END -> {
+            case com.mojang.blaze3d.platform.InputConstants.KEYCODE_END -> {
                 stopDragging();
                 moveCursor(value.length(), selecting);
             }
-            case GLFW.GLFW_KEY_BACKSPACE -> delete(true, byWord);
-            case GLFW.GLFW_KEY_DELETE -> delete(false, byWord);
+            case com.mojang.blaze3d.platform.InputConstants.KEYCODE_BACKSPACE -> delete(true, byWord);
+            case com.mojang.blaze3d.platform.InputConstants.KEYCODE_DELETE -> delete(false, byWord);
             default -> { return false; }
         }
         return true;
@@ -245,10 +246,17 @@ public final class GuiTextField {
 
     public boolean charTyped(CharacterEvent event) {
         if (!canConsumeInput() || !allowedCodepoint(event.codepoint())) return false;
-        int modifiers = event.modifiers();
+        var inputWindow = Minecraft.getInstance().getWindow();
+        int modifiers = 0;
+        if (com.mojang.blaze3d.platform.InputConstants.isKeyDown(com.mojang.blaze3d.platform.InputConstants.KEY_LCONTROL)
+                || com.mojang.blaze3d.platform.InputConstants.isKeyDown(com.mojang.blaze3d.platform.InputConstants.KEY_RCONTROL)) modifiers |= com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL;
+        if (com.mojang.blaze3d.platform.InputConstants.isKeyDown(com.mojang.blaze3d.platform.InputConstants.KEY_LALT)
+                || com.mojang.blaze3d.platform.InputConstants.isKeyDown(com.mojang.blaze3d.platform.InputConstants.KEY_RALT)) modifiers |= com.mojang.blaze3d.platform.InputConstants.MOD_ALT;
+        if (com.mojang.blaze3d.platform.InputConstants.isKeyDown(com.mojang.blaze3d.platform.InputConstants.KEY_LGUI)
+                || com.mojang.blaze3d.platform.InputConstants.isKeyDown(com.mojang.blaze3d.platform.InputConstants.KEY_RGUI)) modifiers |= com.mojang.blaze3d.platform.InputConstants.MOD_SUPER;
         // AltGr may report Ctrl+Alt while producing ordinary printable text.
-        if ((modifiers & GLFW.GLFW_MOD_SUPER) != 0
-                || (modifiers & GLFW.GLFW_MOD_CONTROL) != 0 && (modifiers & GLFW.GLFW_MOD_ALT) == 0) {
+        if ((modifiers & com.mojang.blaze3d.platform.InputConstants.MOD_SUPER) != 0
+                || (modifiers & com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL) != 0 && (modifiers & com.mojang.blaze3d.platform.InputConstants.MOD_ALT) == 0) {
             return false;
         }
         insertText(event.codepointAsString());
@@ -462,7 +470,7 @@ public final class GuiTextField {
         return position;
     }
 
-    private static void fill(GuiGraphics graphics, float left, float top, float right, float bottom, int argb) {
+    private static void fill(GuiGraphicsExtractor graphics, float left, float top, float right, float bottom, int argb) {
         if (right <= left || bottom <= top) return;
         // Preserve fractional font advances instead of rounding the caret to a glyph.
         graphics.pose().pushMatrix();

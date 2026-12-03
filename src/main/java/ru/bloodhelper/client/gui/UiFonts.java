@@ -15,6 +15,10 @@ public final class UiFonts {
     private static Font world, owner;
     private UiFonts() {}
 
+    public static net.minecraft.util.FormattedCharSequence worldText(String value) {
+        return net.minecraft.network.chat.Component.literal(value).withStyle(style -> style.withFont(WORLD_FACE)).getVisualOrderText();
+    }
+
     public static Font world() {
         Font base = Minecraft.getInstance().font;
         if (base != owner) {
