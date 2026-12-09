@@ -66,8 +66,6 @@
     "OptimizerSignMixin",
     "OptimizerShadowMixin",
     "OptimizerSignTextMixin",
-    "BetterNameDistanceMixin",
-    "BetterNameStyleMixin",
     "AspectRatioMixin",
     "MotionBlurGameRendererMixin",
     "PlayerMetricsAttackMixin",

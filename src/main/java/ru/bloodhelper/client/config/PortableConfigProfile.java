@@ -14,7 +14,7 @@ public final class PortableConfigProfile {
     public static final String FORMAT = "bloodhelper-config";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     // Deliberate allowlist: future account/history fields cannot accidentally become portable.
-    private static final List<String> FIELDS = List.of("schemaVersion", "optimizer", "betterNameVisibility",
+    private static final List<String> FIELDS = List.of("schemaVersion", "optimizer",
             "language", "accent", "themeMode", "hudEditor", "renderQuality", "textShadow", "background",
             "hudAboveChat", "hudMenuEffects", "hudAutoReadability", "inventorySearch", "screenshotAutoCopy",
             "screenshotActions", "hudDetails", "hudTitles", "backgroundColor", "backgroundAlpha", "animations", "surfaceStyle",

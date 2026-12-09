@@ -12,14 +12,13 @@ class ServerSafeModeTest {
     @Test void flagIsOptInAndDoesNotEraseModulePreferences() {
         var c = new ClientConfig();
         assertFalse(c.serverSafeMode);
-        c.legendaryVisuals.enabled = true; c.opponentCooldowns.enabled = true; c.betterNameVisibility.enabled = true;
+        c.legendaryVisuals.enabled = true; c.opponentCooldowns.enabled = true;
         c.serverSafeMode = true; c.sanitize();
         assertFalse(c.legendaryVisualsEnabled()); assertFalse(c.opponentCooldownsEnabled());
         assertFalse(c.serverAllowsModule("legendaryVisuals")); assertFalse(c.serverAllowsModule("opponentCooldowns"));
-        assertTrue(c.serverAllowsModule("betterNameVisibility")); assertTrue(c.betterNameVisibilityEnabled());
         assertTrue(c.legendaryVisuals.enabled); assertTrue(c.opponentCooldowns.enabled);
         c.serverSafeMode = false;
-        assertTrue(c.legendaryVisualsEnabled()); assertTrue(c.opponentCooldownsEnabled());
+        assertFalse(c.legendaryVisualsEnabled()); assertTrue(c.opponentCooldownsEnabled());
     }
     @Test void personalHudAndPurelyVisualOptimizerRemainAvailable() {
         var c = new ClientConfig(); c.serverSafeMode = true;

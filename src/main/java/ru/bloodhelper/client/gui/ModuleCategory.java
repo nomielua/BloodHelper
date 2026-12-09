@@ -20,7 +20,7 @@ public enum ModuleCategory {
             case "sanctions", "staffRulebook", "staffChat", "staffChecks", "staffJournal", "staffShift", "playerReminders", "playerReturns", "observationHistory", "staffStatus", "spectatorTimer", "staffStats", "chatViolations", "nicknameCopy" -> STAFF;
             case "sizeTimer", "combatHud", "pvp", "cooldowns", "armor", "itemCounter", "effects", "opponentCooldowns",
                     "reachDisplay", "comboCounter", "saturation", "otherTiers", "cooldownReady", "deathRecap", "dropGuard", "abilityGuide" -> COMBAT;
-            case "hotbarMarkers", "hotbarKeys", "totemAnimation", "scoreboardControl", "healthDisplay", "titlesControl", "actionbarControl", "timeChanger", "weatherChanger", "fullBright", "ambience", "crosshair", "skins", "hitboxes", "freeLook", "aspectRatio", "motionBlur", "betterNameVisibility", "legendaryVisuals", "watermark", "resourcePack", "zoom", "legendarySize" -> VISUALS;
+            case "hotbarMarkers", "hotbarKeys", "totemAnimation", "scoreboardControl", "healthDisplay", "titlesControl", "actionbarControl", "timeChanger", "weatherChanger", "fullBright", "ambience", "crosshair", "skins", "hitboxes", "freeLook", "aspectRatio", "motionBlur", "legendaryVisuals", "watermark", "resourcePack", "zoom", "legendarySize" -> VISUALS;
             case "heads", "chatCalculator", "commandLayout", "chatTools", "chatMentions", "chatDrafts", "coordinateLinks", "quickCommands" -> CHAT;
             case "music", "musicDucking", "legendarySounds" -> MUSIC;
             default -> UTILITIES;

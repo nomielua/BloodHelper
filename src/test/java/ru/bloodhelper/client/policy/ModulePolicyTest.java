@@ -25,6 +25,10 @@ class ModulePolicyTest {
         assertFalse(p.allows("simpleVoice",false));assertFalse(p.allows("plasmoVoice",false));
         assertFalse(ModulePolicy.MODULES.contains("simpleVoice"));assertFalse(ModulePolicy.MODULES.contains("plasmoVoice"));
         assertTrue(p.allows("music",false));
+        assertFalse(p.allows("betterNameVisibility", false));
+        var withoutRetiredKey = document();
+        withoutRetiredKey.getAsJsonObject("modules").remove("betterNameVisibility");
+        assertTrue(ModulePolicy.parse(withoutRetiredKey.toString()).allows("music", false));
     }
     @Test void legacyPolicyKeepsNewModulesAvailableWithoutChangingOldRequiredRules() {
         var root=document(); for(String id:ModulePolicy.EXTENSION_MODULES) root.getAsJsonObject("modules").remove(id);
@@ -81,11 +85,10 @@ class ModulePolicyTest {
     }
     @Test void fallbackIsExistingSafeModeAndDoesNotPersistIt() {
         ClientConfig saved = new ClientConfig(); saved.legendaryVisuals.enabled = true; saved.opponentCooldowns.enabled = true;
-        saved.betterNameVisibility.enabled = true; saved.music.enabled = true;
+        saved.music.enabled = true;
         var runtime = RuntimeConfig.restrict(saved, null, true);
         assertTrue(runtime.serverSafeMode); assertFalse(saved.serverSafeMode);
         assertFalse(runtime.legendaryVisuals.enabled); assertFalse(runtime.opponentCooldowns.enabled);
-        assertTrue(runtime.betterNameVisibilityEnabled());
         assertSame(saved.music, runtime.music); assertTrue(saved.legendaryVisuals.enabled);
     }
     @Test void manualSafeModeOverridesPermissiveRemoteRules() {

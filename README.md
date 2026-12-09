@@ -1,4 +1,4 @@
-# BloodHelper 1.4.3-offline для Minecraft 1.21.11
+# BloodHelper 1.4.4-offline для Minecraft 1.21.11
 
 Исходники BloodHelper для Fabric. Для Minecraft 26.3 есть отдельные ветки [Fabric](https://github.com/nomielua/BloodHelper/tree/26.3) и [Lunar Client](https://github.com/nomielua/BloodHelper/tree/lunar-26.3).
 
