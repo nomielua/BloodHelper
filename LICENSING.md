@@ -43,5 +43,3 @@ basis; they are not covered by the original-code license. See
 Attribution correction (project owner, 2026-10-16): credit the adapted WorldLyrics, AbilityTrails and LootHighlight features to Minions_. darkich integrated the GUI. Original archive metadata is historical identification, not the feature authorship claim. The previously reported permission scope is unchanged.
 
 Skins: Rudy geometry/textures retain the supplied Pyz1k archive conditions; Verity by ChocoChip67 is CC-BY-4.0. See [Skins asset provenance](docs/licenses/README_Skins.md).
-
-Better Name Visibility: BloodHelper-owned additions, including the Lunar compatibility layer, are governed by the proprietary license. Hoetty's pre-existing MIT-covered code retains its copyright and MIT permission notice. This does not revoke any third-party or earlier-granted rights. See [the component notice](docs/licenses/README_BetterNameVisibility.md).

@@ -36,7 +36,6 @@ public final class ClientConfig {
     public AspectRatioSettings aspectRatio = new AspectRatioSettings();
     public MotionBlurSettings motionBlur = new MotionBlurSettings();
     public OptimizerSettings optimizer = new OptimizerSettings();
-    public NameVisibilitySettings betterNameVisibility = new NameVisibilitySettings();
     public String language = "ru";
     public int accent = DEFAULT_ACCENT;
     public String themeMode = "DARK";
@@ -120,7 +119,6 @@ public final class ClientConfig {
     public boolean serverAllowsModule(String id) {
         return ru.bloodhelper.client.policy.RemoteModulePolicy.allows(id, serverSafeMode);
     }
-    public boolean betterNameVisibilityEnabled() { return betterNameVisibility.enabled && serverAllowsModule("betterNameVisibility"); }
     /** Legendary item highlighting is prohibited by the server rules and is never active. */
     public boolean legendaryVisualsEnabled() { return false; }
     public boolean opponentCooldownsEnabled() { return opponentCooldowns.enabled && serverAllowsModule("opponentCooldowns"); }
@@ -357,8 +355,6 @@ public final class ClientConfig {
         if(hudTitles.size()>256){var iterator=hudTitles.entrySet().iterator();for(int i=0;iterator.hasNext();i++){iterator.next();if(i>=256)iterator.remove();}}
         if (optimizer == null) optimizer = new OptimizerSettings();
         optimizer.sanitize();
-        if (betterNameVisibility == null) betterNameVisibility = new NameVisibilitySettings();
-        betterNameVisibility.sanitize();
         boolean compactUpgrade = schemaVersion < 3;
         if (schemaVersion < 2) {
             // Upgrade the former defaults while retaining explicitly chosen colours.

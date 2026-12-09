@@ -11,7 +11,7 @@ public record ModulePolicy(long revision, boolean safeMode, Map<String, Boolean>
                            Map<String, String> updates, Map<String, ServerModuleRule> serverRules) {
     // Schema 1 retains retired IDs so existing clients can read the same policy.
     public static final Set<String> BASE_MODULES = Set.of(
-            "aiAssistant", "aspectRatio", "motionBlur", "betterNameVisibility", "optimizer",
+            "aiAssistant", "aspectRatio", "motionBlur", "optimizer",
             "legendaryVisuals", "sizeTimer", "inventorySearch", "screenshotActions", "combatHud",
             "cooldowns", "music", "armor", "itemCounter", "notifications", "performance", "session",
             "deathRecap", "chatTools", "effects", "opponentCooldowns", "visualHat", "legendarySize",
@@ -25,7 +25,10 @@ public record ModulePolicy(long revision, boolean safeMode, Map<String, Boolean>
     static {
         var all = new java.util.HashSet<>(BASE_MODULES);
         all.addAll(EXTENSION_MODULES);
+        String retiredNameVisibility = "betterNameVisibility";
+        all.add(retiredNameVisibility);
         POLICY_MODULES = Set.copyOf(all);
+        all.remove(retiredNameVisibility);
         // Retired modules have no runtime settings or UI, even under older rules.
         all.remove("visualHat");
         all.remove("simpleVoice");

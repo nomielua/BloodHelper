@@ -59,7 +59,7 @@ public final class BloodHelperScreen extends Screen implements BackgroundMenuScr
         HOTBAR_MARKERS("hotbarMarkers"), HOTBAR_KEYS("hotbarKeys"), TOTEM_ANIMATION("totemAnimation"), SCOREBOARD_CONTROL("scoreboardControl"), HEALTH_DISPLAY("healthDisplay"), TITLES_CONTROL("titlesControl"), ACTIONBAR_CONTROL("actionbarControl"), CHAT_CALCULATOR("chatCalculator"),
         TIME_CHANGER("timeChanger"), WEATHER_CHANGER("weatherChanger"), FULL_BRIGHT("fullBright"), AMBIENCE("ambience"), COMMAND_LAYOUT("commandLayout"),
         CROSSHAIR("crosshair"), GENERAL_HUD("generalHud"), REACH_DISPLAY("reachDisplay"), COMBO_COUNTER("comboCounter"), SATURATION("saturation"), HITBOXES("hitboxes"), FREE_LOOK("freeLook"), OTHER_TIERS("otherTiers"),
-        AI_ASSISTANT("aiAssistant"), ASPECT_RATIO("aspectRatio"), MOTION_BLUR("motionBlur"), BETTER_NAME_VISIBILITY("betterNameVisibility"), OPTIMIZER("optimizer"), LEGENDARY_VISUALS("legendaryVisuals"), SIZE_TIMER("sizeTimer"), SKINS("skins"), INVENTORY_PROFILES("inventoryProfiles"), INVENTORY_SEARCH("inventorySearch"), SCREENSHOT_ACTIONS("screenshotActions"),
+        AI_ASSISTANT("aiAssistant"), ASPECT_RATIO("aspectRatio"), MOTION_BLUR("motionBlur"), OPTIMIZER("optimizer"), LEGENDARY_VISUALS("legendaryVisuals"), SIZE_TIMER("sizeTimer"), SKINS("skins"), INVENTORY_PROFILES("inventoryProfiles"), INVENTORY_SEARCH("inventorySearch"), SCREENSHOT_ACTIONS("screenshotActions"),
         COMBAT_HUD("combatHud"), COOLDOWNS("cooldowns"), MUSIC("music"), ARMOR("armor"),
         ITEM_COUNTER("itemCounter"), NOTIFICATIONS("notifications"), PERFORMANCE("performance"), SESSION("session"), CPS("cps"),
         DEATH_RECAP("deathRecap"), CHAT_TOOLS("chatTools"), EFFECTS("effects"), OPPONENT_COOLDOWNS("opponentCooldowns"),
@@ -524,7 +524,6 @@ public final class BloodHelperScreen extends Screen implements BackgroundMenuScr
         case AI_ASSISTANT -> tr("ИИ-помощник", "AI assistant");
         case ASPECT_RATIO -> "Aspect Ratio";
         case MOTION_BLUR -> "Motion Blur";
-        case BETTER_NAME_VISIBILITY -> "Better Name Visibility";
         case OPTIMIZER -> "Optimizer";
         case LEGENDARY_VISUALS -> tr("Визуалы легендарок", "Legendary visuals");
         case SIZE_TIMER -> tr("Таймер размера", "Size timer");
@@ -596,7 +595,6 @@ public final class BloodHelperScreen extends Screen implements BackgroundMenuScr
         case AI_ASSISTANT -> tr("Локальная помощь по функциям клиента.", "Local help with client features.");
         case ASPECT_RATIO -> tr("Растяжение мира при родном разрешении.", "Stretch the world at your native resolution.");
         case MOTION_BLUR -> tr("Плавный след движения, чёткий интерфейс.", "Smooth motion trails with a crisp interface.");
-        case BETTER_NAME_VISIBILITY -> tr("Цвет, яркость и видимость ников.", "Name color, brightness and visibility.");
 case OPTIMIZER -> tr("Меньше лишней геометрии и эффектов.", "Less unnecessary geometry and effects.");
         case LEGENDARY_VISUALS -> tr("Следы способностей, зоны и подсветка лута.", "Ability trails, zones and dropped loot.");
         case SIZE_TIMER -> tr("Когда твой размер станет обычным.", "When your size returns to normal.");
@@ -683,7 +681,6 @@ case OPTIMIZER -> tr("Меньше лишней геометрии и эффек
         case AI_ASSISTANT -> cfg().aiAssistant.enabled;
         case ASPECT_RATIO -> cfg().aspectRatio.enabled;
         case MOTION_BLUR -> cfg().motionBlur.enabled;
-        case BETTER_NAME_VISIBILITY -> cfg().betterNameVisibility.enabled;
 case OPTIMIZER -> cfg().optimizer.enabled;
         case LEGENDARY_VISUALS -> cfg().legendaryVisuals.enabled;
         case SIZE_TIMER -> cfg().sizeTimer.enabled;
@@ -765,7 +762,6 @@ case OPTIMIZER -> cfg().optimizer.enabled;
         case AI_ASSISTANT -> { cfg().aiAssistant.enabled = !cfg().aiAssistant.enabled; if (!cfg().aiAssistant.enabled) assistant.close(); }
             case ASPECT_RATIO -> cfg().aspectRatio.enabled = !cfg().aspectRatio.enabled;
             case MOTION_BLUR -> cfg().motionBlur.enabled = !cfg().motionBlur.enabled;
-            case BETTER_NAME_VISIBILITY -> cfg().betterNameVisibility.enabled = !cfg().betterNameVisibility.enabled;
 case OPTIMIZER -> cfg().optimizer.enabled = !cfg().optimizer.enabled;
             case LEGENDARY_VISUALS -> { cfg().legendaryVisuals.enabled = !cfg().legendaryVisuals.enabled; ru.bloodhelper.client.visuals.LegendaryVisuals.reset(); }
             case SIZE_TIMER -> { cfg().sizeTimer.enabled = !cfg().sizeTimer.enabled; ru.bloodhelper.client.modules.SizeTimerModule.reset(); }
@@ -859,7 +855,6 @@ case OPTIMIZER -> cfg().optimizer.enabled = !cfg().optimizer.enabled;
         case FREE_LOOK -> "freelook free look perspective свободный взгляд камера";
         case OTHER_TIERS -> "tiers cis mctiers pvptiers atiers mytiers тиры рейтинг";
         case AI_ASSISTANT -> "ai assistant ии помощник нейросеть qwen помощь справка локально модель";
-            case BETTER_NAME_VISIBILITY -> "better name visibility ник ники видимость яркость цвет за блоками nametag fullbright background distant";
             case ASPECT_RATIO -> "aspect ratio rescale stretch растяг соотношение сторон 4:3 5:4";
             case MOTION_BLUR -> "motion blur моушн моушин блюр размытие движение шлейф";
 case OPTIMIZER -> "optimizer оптимизация фпс fps таблички трава папоротники тени частицы signs grass particles shadows";
@@ -1078,7 +1073,6 @@ case OPTIMIZER -> "optimizer оптимизация фпс fps таблички 
         case AI_ASSISTANT -> "chat";
         case ASPECT_RATIO -> "grid";
         case MOTION_BLUR -> "effects";
-        case BETTER_NAME_VISIBILITY -> "info";
 case OPTIMIZER -> "performance";
         case LEGENDARY_VISUALS -> "effects";
         case SIZE_TIMER -> "clock";
@@ -1387,22 +1381,6 @@ case OPTIMIZER -> "performance";
         case FULL_BRIGHT -> r.add(new Row(42,(g,x,y,w)->button(g,"fullBright.settings",x+18,y+3,w-36,29,tr("Настроить", "Settings"),()->minecraft.gui.setScreen(new ru.bloodhelper.client.modules.WorldVisualSettingsScreen(this, ru.bloodhelper.client.modules.WorldVisualSettingsScreen.Section.FULLBRIGHT)))));
         case AMBIENCE -> r.add(new Row(42,(g,x,y,w)->button(g,"ambience.settings",x+18,y+3,w-36,29,tr("Настроить", "Settings"),()->minecraft.gui.setScreen(new ru.bloodhelper.client.modules.WorldVisualSettingsScreen(this, ru.bloodhelper.client.modules.WorldVisualSettingsScreen.Section.AMBIENCE)))));
         
-        case BETTER_NAME_VISIBILITY -> {
-            var p = cfg().betterNameVisibility;
-            r.add(info(tr("Более заметные ники, в том числе за блоками", "Clearer names, including behind blocks"),
-                    tr("Hoetty · Better Name Visibility · MIT", "Hoetty · Better Name Visibility · MIT")));
-            r.add(effectColor("betterNameVisibility.textColor",tr("Цвет ника","Name color"),()->p.textColor,v->p.textColor=v));
-            r.add(slider("betterNameVisibility.textOpacity",tr("Непрозрачность ника","Name opacity"),"",()->p.textOpacity,v->p.textOpacity=(int)v,10,100,1,"%"));
-            r.add(effectColor("betterNameVisibility.backgroundColor",tr("Цвет фона ника","Name background color"),()->p.backgroundColor,v->p.backgroundColor=v));
-            r.add(slider("betterNameVisibility.backgroundOpacity",tr("Непрозрачность фона","Background opacity"),"",()->p.backgroundOpacity,v->p.backgroundOpacity=(int)v,0,100,1,"%"));
-            r.add(bool("betterNameVisibility.fullbright",tr("Яркие ники в темноте","Fullbright names"),"",()->p.fullbright,v->p.fullbright=v));
-            r.add(slider("betterNameVisibility.distantScale",tr("Масштабирование вдали","Distant name scaling"),
-                    tr("0 — обычный размер, 100 — постоянный на экране","0: normal size; 100: constant screen size"),()->p.distantScale*100,v->p.distantScale=v/100,0,100,1,"%"));
-            r.add(bool("betterNameVisibility.unlimitedDistance",tr("Дальше 64 блоков","Beyond 64 blocks"),
-                    tr("Только для уже загруженных сущностей","Only for entities already loaded"),()->p.unlimitedDistance,v->p.unlimitedDistance=v));
-            r.add(bool("betterNameVisibility.disableTeamColors",tr("Единый цвет ников","Uniform name color"),
-                    tr("Не использовать цвета команд","Override team colors"),()->p.disableTeamColors,v->p.disableTeamColors=v));
-        }
         case OPTIMIZER -> {
             var p = cfg().optimizer;
             r.add(bool("optimizer.droppedItems", tr("Убирать выбранные предметы на полу", "Hide selected dropped items"),
@@ -2460,7 +2438,6 @@ case OPTIMIZER -> "performance";
         label(g,tr("Ресурспак Bloodstone - Trard/github", "Bloodstone resource pack - Trard/github"),211,351,13,MUTED);
         label(g,tr("Yz1kk - Cooldown мод", "Yz1kk - Cooldown mod"),211,375,13,MUTED);
         label(g,"Minions_ — WorldLyrics / AbilityTrails / LootHighlight",211,399,13,MUTED);
-        label(g,"Hoetty — Better Name Visibility (MIT)",211,423,13,MUTED);
     }
     private void releaseNotice(GuiGraphicsExtractor g) {
         if (!releaseNoticeVisible()) return;

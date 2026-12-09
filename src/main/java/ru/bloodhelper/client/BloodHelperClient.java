@@ -65,7 +65,6 @@ public final class BloodHelperClient implements ClientModInitializer {
         ru.bloodhelper.client.modules.LegendarySoundVolume.settingsChanged();
         BloodstonePackNotice.initialize(config().resourcePack.enabled);
         ClientDistribution.initialize();
-        ru.bloodhelper.client.modules.LunarNameTags.register();
         UiLanguage.register();
         var category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
         menu = KeyMappingHelper.registerKeyMapping(new KeyMapping(ClientDistribution.menuBindingId(), InputConstants.Type.KEYBOARD, ClientDistribution.defaultMenuKey(), category));
