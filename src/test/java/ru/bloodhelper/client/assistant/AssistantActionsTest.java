@@ -10,9 +10,9 @@ class AssistantActionsTest {
         public void setEnabled(String id, boolean value) { enabled = value; writes++; }
         public boolean open(String id) { opens++; return true; }
     }
-    @Test void screenshotRequestActuallyEnablesTheNamedModuleExactlyOnce() {
-        var intent = AssistantActions.parse("better name visibility включи мне", List.of());
-        assertNotNull(intent.request()); assertEquals("betterNameVisibility", intent.request().target());
+    @Test void explicitRequestEnablesTheNamedModuleExactlyOnce() {
+        var intent = AssistantActions.parse("включи Crosshair", List.of());
+        assertNotNull(intent.request()); assertEquals("crosshair", intent.request().target());
         var controls = new Controls();
         assertTrue(AssistantActions.execute(intent.request(), controls, true).success());
         assertTrue(controls.enabled); assertEquals(1, controls.writes);
@@ -21,7 +21,7 @@ class AssistantActionsTest {
     }
     @Test void blockedPolicyCannotBeOverriddenOrReportedAsSuccess() {
         var controls = new Controls(); controls.allowed = false;
-        var result = AssistantActions.execute(new AssistantActions.Request(AssistantActions.Kind.ENABLE, "betterNameVisibility"), controls, true);
+        var result = AssistantActions.execute(new AssistantActions.Request(AssistantActions.Kind.ENABLE, "opponentCooldowns"), controls, true);
         assertFalse(result.success()); assertEquals(0, controls.writes); assertTrue(result.text().contains("Safe Mode"));
     }
     @Test void explanatoryQuestionsNegationsAndQuotedCommandsNeverExecute() {

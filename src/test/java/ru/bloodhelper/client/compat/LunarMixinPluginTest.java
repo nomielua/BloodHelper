@@ -9,13 +9,6 @@ import org.objectweb.asm.tree.MethodNode;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LunarMixinPluginTest {
-    @Test void lunarNamesUseTheIndependentBackendWithoutWeakeningUnrelatedMixins() {
-        var plugin = new LunarMixinPlugin();
-        assertEquals(BuildDistribution.LUNAR_CLIENT, plugin.shouldApplyMixin("AvatarRenderer", "ru.bloodhelper.client.mixin.LunarNameTagMixin"));
-        assertEquals(!BuildDistribution.LUNAR_CLIENT, plugin.shouldApplyMixin("EntityRenderer", "ru.bloodhelper.client.mixin.BetterNameDistanceMixin"));
-        assertEquals(!BuildDistribution.LUNAR_CLIENT, plugin.shouldApplyMixin("NameTagSubmit", "ru.bloodhelper.client.mixin.BetterNameStyleMixin"));
-        assertTrue(plugin.shouldApplyMixin("AvatarRenderer", "ru.bloodhelper.client.mixin.StreamerNametagMixin"));
-    }
     @Test void mergedHandlerWithoutAnInvocationDoesNotEnableTheFeature() {
         var target = target();
         target.methods.add(new MethodNode(Opcodes.ACC_PRIVATE, "wrapOperation$abc$bloodhelper$mouseTurn", "()V", null, null));
@@ -67,23 +60,6 @@ class LunarMixinPluginTest {
         var plugin = new LunarMixinPlugin();
         assertTrue(plugin.shouldApplyMixin("Gui", "BloodHelper.RequiredPrivacyMixin"));
         assertEquals(BuildDistribution.LUNAR_CLIENT ? 0 : 1, OptionalMixinHooks.REQUIRE);
-    }
-    @Test void absentNameDistanceHookFallsBackWithoutAffectingOtherHooks() {
-        var target = target();
-        target.methods.add(new MethodNode(Opcodes.ACC_PRIVATE,
-                "constant$abc$bloodhelper$nameDistance", "(D)D", null, null));
-        OptionalMixinHooks.CROSSHAIR_SPRITE.register(() -> true);
-        LunarMixinPlugin.register(target, "ru.bloodhelper.client.mixin.BetterNameDistanceMixin");
-        assertFalse(OptionalMixinHooks.NAME_DISTANCE.available());
-        assertEquals(!BuildDistribution.LUNAR_CLIENT, OptionalMixinHooks.nameDistance());
-        assertTrue(OptionalMixinHooks.crosshair());
-    }
-    @Test void actualNameDistanceInvocationKeepsTheSettingAvailable() {
-        var target = target();
-        call(target, target.name, "constant$abc$bloodhelper$nameDistance");
-        LunarMixinPlugin.register(target, "ru.bloodhelper.client.mixin.BetterNameDistanceMixin");
-        assertTrue(OptionalMixinHooks.NAME_DISTANCE.available());
-        assertTrue(OptionalMixinHooks.nameDistance());
     }
     private static ClassNode target() {
         var node = new ClassNode(); node.name = "ExampleTarget";

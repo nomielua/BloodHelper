@@ -12,15 +12,7 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 public final class LunarMixinPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
-    @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        String name = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
-        return switch (name) {
-            // Lunar draws player names independently of vanilla's NameTagSubmit records.
-            case "BetterNameDistanceMixin", "BetterNameStyleMixin" -> !BuildDistribution.LUNAR_CLIENT;
-            case "LunarNameTagMixin" -> BuildDistribution.LUNAR_CLIENT;
-            default -> true;
-        };
-    }
+    @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) { return true; }
     @Override public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {}
     @Override public List<String> getMixins() { return null; }
     @Override public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo info) {}
@@ -43,12 +35,6 @@ public final class LunarMixinPlugin implements IMixinConfigPlugin {
             case "CrosshairMixin" -> {
                 OptionalMixinHooks.CROSSHAIR_SPRITE.register(() -> check(target, "bloodhelper$crosshair", name, "BloodHelper crosshair (client crosshair retained)"));
                 OptionalMixinHooks.CROSSHAIR_PERSPECTIVE.register(() -> check(target, "bloodhelper$thirdPerson", name, "Crosshair in F5"));
-            }
-            case "BetterNameDistanceMixin" -> {
-                // ModifyConstant finishes before postApply, unlike late MixinExtras hooks.
-                // Check now so a skipped distance limit also leaves a useful startup log.
-                boolean present = check(target, "bloodhelper$nameDistance", name, "Extended name distance");
-                OptionalMixinHooks.NAME_DISTANCE.register(() -> present);
             }
             default -> { }
         }

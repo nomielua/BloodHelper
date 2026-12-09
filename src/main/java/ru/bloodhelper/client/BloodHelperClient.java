@@ -63,7 +63,6 @@ public final class BloodHelperClient implements ClientModInitializer {
         ru.bloodhelper.client.inventory.InventoryLayoutStore.initialize(FabricLoader.getInstance().getConfigDir());
         ru.bloodhelper.client.policy.RemoteModulePolicy.initialize();
         ClientDistribution.initialize();
-        ru.bloodhelper.client.modules.LunarNameTags.register();
         ru.bloodhelper.client.modules.OptimizerModule.settingsChanged();
         ru.bloodhelper.client.modules.LegendarySoundVolume.settingsChanged();
         BloodstonePackNotice.initialize(config().resourcePack.enabled);
