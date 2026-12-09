@@ -1,4 +1,4 @@
-# BloodHelper 1.4.2-offline для Minecraft 26.3
+# BloodHelper 1.4.3-offline для Minecraft 26.3
 
 Исходники BloodHelper для Fabric. Ветка для [Minecraft 1.21.11](https://github.com/nomielua/BloodHelper/tree/main).
 

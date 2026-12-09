@@ -84,7 +84,8 @@ class ModulePolicyTest {
         saved.betterNameVisibility.enabled = true; saved.music.enabled = true;
         var runtime = RuntimeConfig.restrict(saved, null, true);
         assertTrue(runtime.serverSafeMode); assertFalse(saved.serverSafeMode);
-        assertFalse(runtime.legendaryVisuals.enabled); assertFalse(runtime.opponentCooldowns.enabled); assertFalse(runtime.betterNameVisibility.enabled);
+        assertFalse(runtime.legendaryVisuals.enabled); assertFalse(runtime.opponentCooldowns.enabled);
+        assertTrue(runtime.betterNameVisibilityEnabled());
         assertSame(saved.music, runtime.music); assertTrue(saved.legendaryVisuals.enabled);
     }
     @Test void manualSafeModeOverridesPermissiveRemoteRules() {
