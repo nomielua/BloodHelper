@@ -1,4 +1,4 @@
-# BloodHelper 1.4.2-offline для Lunar Client и Minecraft 26.3
+# BloodHelper 1.4.3-offline для Lunar Client и Minecraft 26.3
 
 Исходники BloodHelper для Lunar Client. Исходники обычной сборки находятся в ветке [26.3](https://github.com/nomielua/BloodHelper/tree/26.3).
 
