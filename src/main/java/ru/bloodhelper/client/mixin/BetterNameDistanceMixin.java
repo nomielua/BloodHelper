@@ -11,8 +11,10 @@ import ru.bloodhelper.client.modules.BetterNameVisibilityModule;
 
 @Mixin(EntityRenderer.class)
 public abstract class BetterNameDistanceMixin {
+    // Lunar/other name renderers can replace this distance check entirely.
+    // Only the dedicated Lunar distribution tolerates that missing call site.
     @ModifyConstant(method = "extractRenderState", constant = @Constant(doubleValue = 4096.0),
-            require = 1)
+            require = ru.bloodhelper.client.compat.OptionalMixinHooks.REQUIRE)
     private double bloodhelper$nameDistance(double original) {
         return BetterNameVisibilityModule.active() && BetterNameVisibilityModule.settings().unlimitedDistance
                 ? Double.MAX_VALUE : original;

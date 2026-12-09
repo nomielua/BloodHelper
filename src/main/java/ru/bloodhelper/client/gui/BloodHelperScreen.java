@@ -843,7 +843,7 @@ case OPTIMIZER -> cfg().optimizer.enabled = !cfg().optimizer.enabled;
         case REACH_DISPLAY -> "reach distance reachdisplay расстояние удар рич";
         case COMBO_COUNTER -> "combo комбо серия ударов";
         case SATURATION -> "appleskin saturation food hunger насыщение сытость голод еда";
-        case CROSSHAIR -> "crosshair прицел крест точка круг пиксели";
+        case CROSSHAIR -> "crosshair прицел крест точка круг пиксели lunar лунар";
         case HITBOXES -> "hitboxes хитбоксы контуры границы";
         case FREE_LOOK -> "freelook free look perspective свободный взгляд камера";
         case OTHER_TIERS -> "tiers cis mctiers pvptiers atiers mytiers тиры рейтинг";
@@ -1154,6 +1154,8 @@ case OPTIMIZER -> "performance";
     private List<Row> rows(Module m) {
         if (m == Module.CROSSHAIR) {
             List<Row> r = new ArrayList<>(); var p = cfg().crosshair;
+            if (!ru.bloodhelper.client.compat.OptionalMixinHooks.crosshair())
+                r.add(info(tr("Lunar заменил отрисовку прицела.", "Lunar replaced crosshair rendering."), tr("Используется прицел клиента; рисунки и настройки сохранены.", "The client crosshair is used; your shapes and settings are preserved.")));
             r.add(new Row(40, (g,x,y,w) -> button(g,"crosshair.editor",x+18,y+2,w-36,29,
                     tr("Формы и редактор прицела", "Shapes and crosshair editor"), () -> minecraft.setScreen(new ru.bloodhelper.client.modules.CrosshairScreen(this)))));
             r.add(choice("crosshair.mode", tr("Режим", "Mode"), "", () -> p.mode, v -> p.mode=v,
@@ -1227,6 +1229,8 @@ case OPTIMIZER -> "performance";
         }
         if (m == Module.FREE_LOOK) {
             List<Row> r = new ArrayList<>(); var p = cfg().freeLook;
+            if (!ru.bloodhelper.client.compat.OptionalMixinHooks.freeLook())
+                r.add(info(tr("FreeLook недоступен с текущей камерой Lunar.", "FreeLook is unavailable with the current Lunar camera."), tr("Управление игроком сохранено; подробности в latest.log.", "Player controls are preserved; see latest.log for details.")));
             r.add(info(tr("Клавиша: ", "Key: ") + ru.bloodhelper.client.modules.FreeLookModule.keyName(), tr("Меняется в Minecraft → Управление → BloodHelper.", "Change in Minecraft → Controls → BloodHelper.")));
             r.add(bool("freeLook.toggle", tr("Переключение нажатием", "Toggle on press"), tr("Выключено — удерживать клавишу", "Off: hold the key"), () -> p.toggle, v -> p.toggle = v));
             r.add(slider("freeLook.sensitivity", tr("Чувствительность камеры", "Camera sensitivity"), "", () -> p.sensitivity, v -> p.sensitivity = v, .1, 2, .05, "×"));
@@ -1378,7 +1382,9 @@ case OPTIMIZER -> "performance";
         
         case BETTER_NAME_VISIBILITY -> {
             var p = cfg().betterNameVisibility;
-            r.add(info(tr("Более заметные ники, в том числе за блоками", "Clearer names, including behind blocks"),
+            r.add(info(ru.bloodhelper.client.compat.BuildDistribution.LUNAR_CLIENT
+                    ? tr("Ники игроков · отрисовка BloodHelper для Lunar", "Player names · BloodHelper renderer for Lunar")
+                    : tr("Более заметные ники, в том числе за блоками", "Clearer names, including behind blocks"),
                     tr("Hoetty · Better Name Visibility · MIT", "Hoetty · Better Name Visibility · MIT")));
             r.add(effectColor("betterNameVisibility.textColor",tr("Цвет ника","Name color"),()->p.textColor,v->p.textColor=v));
             r.add(slider("betterNameVisibility.textOpacity",tr("Непрозрачность ника","Name opacity"),"",()->p.textOpacity,v->p.textOpacity=(int)v,10,100,1,"%"));
@@ -1387,8 +1393,13 @@ case OPTIMIZER -> "performance";
             r.add(bool("betterNameVisibility.fullbright",tr("Яркие ники в темноте","Fullbright names"),"",()->p.fullbright,v->p.fullbright=v));
             r.add(slider("betterNameVisibility.distantScale",tr("Масштабирование вдали","Distant name scaling"),
                     tr("0 — обычный размер, 100 — постоянный на экране","0: normal size; 100: constant screen size"),()->p.distantScale*100,v->p.distantScale=v/100,0,100,1,"%"));
-            r.add(bool("betterNameVisibility.unlimitedDistance",tr("Дальше 64 блоков","Beyond 64 blocks"),
-                    tr("Только для уже загруженных сущностей","Only for entities already loaded"),()->p.unlimitedDistance,v->p.unlimitedDistance=v));
+            if (ru.bloodhelper.client.compat.BuildDistribution.LUNAR_CLIENT || ru.bloodhelper.client.compat.OptionalMixinHooks.nameDistance()) {
+                r.add(bool("betterNameVisibility.unlimitedDistance",tr("Дальше 64 блоков","Beyond 64 blocks"),
+                        tr("Только для уже загруженных сущностей","Only for entities already loaded"),()->p.unlimitedDistance,v->p.unlimitedDistance=v));
+            } else {
+                r.add(info(tr("Изменение дальности ников недоступно", "Name distance override unavailable"),
+                        tr("Lunar или другой мод управляет дальностью", "Lunar or another mod controls the distance")));
+            }
             r.add(bool("betterNameVisibility.disableTeamColors",tr("Единый цвет ников","Uniform name color"),
                     tr("Не использовать цвета команд","Override team colors"),()->p.disableTeamColors,v->p.disableTeamColors=v));
         }
@@ -2447,7 +2458,7 @@ case OPTIMIZER -> "performance";
         logo(g,364,87,220);
         // A bounded reading surface keeps world lines out of small credits text.
         frame(g, 195, 215, 558, 268, 10);
-        strong(g,"BLOODHELPER "+BloodHelperClient.VERSION,211,228,18,TEXT);
+        strong(g,"BLOODHELPER "+BloodHelperClient.VERSION+ru.bloodhelper.client.compat.ClientDistribution.displaySuffix(),211,228,18,TEXT);
         label(g,tr("Визуальный клиент для Bloodstone","Visual client for Bloodstone"),211,254,14,MUTED);
         label(g,"Minecraft 1.21.11 · Fabric",211,277,13,FAINT);
         g.fill(211,310,737,311,ThemeColors.line());

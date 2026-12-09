@@ -24,8 +24,8 @@ public final class CrosshairRenderer {
         }
     }
     private CrosshairRenderer() {}
-    public static boolean enabled(){return BloodHelperClient.config().crosshair.enabled;}
-    public static boolean showInF5(){return enabled()&&BloodHelperClient.config().crosshair.showInF5;}
+    public static boolean enabled(){return ru.bloodhelper.client.compat.OptionalMixinHooks.crosshair()&&BloodHelperClient.config().crosshair.enabled;}
+    public static boolean showInF5(){return enabled()&&ru.bloodhelper.client.compat.OptionalMixinHooks.crosshairPerspective()&&BloodHelperClient.config().crosshair.showInF5;}
     public static void render(GuiGraphics g) {
         var mc=Minecraft.getInstance();
         if(mc.player==null||mc.options.hideGui)return;

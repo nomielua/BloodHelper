@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import ru.bloodhelper.client.compat.OptionalMixinHooks;
 import ru.bloodhelper.client.modules.ZoomModule;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -16,7 +17,7 @@ public class FreeLookMouseMixin {
         if (window == net.minecraft.client.Minecraft.getInstance().getWindow().handle())
             ru.bloodhelper.client.modules.PlayerMetrics.click(info.button(), action);
     }
-    @WrapOperation(method = "turnPlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"), require = 1)
+    @WrapOperation(method = "turnPlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"), require = OptionalMixinHooks.REQUIRE)
     private void bloodhelper$mouseTurn(LocalPlayer player, double dx, double dy, Operation<Void> original) {
         // One composable wrapper for both modules; do not bypass another mod's turn operation.
         double scale = ZoomModule.sensitivityScale();

@@ -19,6 +19,8 @@ public abstract class WaypointProjectionMixin {
     private void bloodhelper$waypointProjection(GraphicsResourceAllocator allocator, DeltaTracker delta, boolean outline,
             Camera camera, Matrix4f view, Matrix4f projection, Matrix4f cullingProjection,
             GpuBufferSlice fog, Vector4f fogColor, boolean sky, CallbackInfo ci) {
+        if (ru.bloodhelper.client.compat.BuildDistribution.LUNAR_CLIENT)
+            ru.bloodhelper.client.modules.LunarNameTags.beginFrame();
         WorldWaypoints.capture(camera, view, projection);
         ru.bloodhelper.client.visuals.WorldProjection.capture(camera, view, projection);
     }

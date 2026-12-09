@@ -1,6 +1,6 @@
-# BloodHelper 1.4.2-offline для Minecraft 1.21.11
+# BloodHelper 1.4.3-offline для Lunar Client и Minecraft 1.21.11
 
-Исходники BloodHelper для Fabric. Для Minecraft 26.3 есть отдельные ветки [Fabric](https://github.com/nomielua/BloodHelper/tree/26.3) и [Lunar Client](https://github.com/nomielua/BloodHelper/tree/lunar-26.3).
+Исходники BloodHelper для Lunar Client. Исходники сборки для Minecraft 26.3 находятся в ветке [lunar-26.3](https://github.com/nomielua/BloodHelper/tree/lunar-26.3).
 
 Легендарное оружие отображается в исходном размере. Масштаб обычных предметов можно настроить для вида от первого лица.
 

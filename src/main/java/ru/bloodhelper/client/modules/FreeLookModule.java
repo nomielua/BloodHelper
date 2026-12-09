@@ -21,7 +21,7 @@ public final class FreeLookModule {
     public static void tick(Minecraft mc) {
         var s = BloodHelperClient.config().freeLook;
         boolean press = false; if (binding != null) while (binding.consumeClick()) press = !press;
-        if (!s.enabled || mc.player == null || mc.getCameraEntity() != mc.player || mc.level == null || mc.screen != null || mc.getOverlay() != null
+        if (!ru.bloodhelper.client.compat.OptionalMixinHooks.freeLook() || !s.enabled || mc.player == null || mc.getCameraEntity() != mc.player || mc.level == null || mc.screen != null || mc.getOverlay() != null
                 || !mc.isWindowActive() || !mc.mouseHandler.isMouseGrabbed() || mc.player.isDeadOrDying() || mc.player.isSleeping()) { reset(); return; }
         // F5 is an explicit user camera change; never overwrite it when releasing FreeLook.
         if (active && mc.options.getCameraType() != CameraType.THIRD_PERSON_BACK) { active = false; previous = null; ignoreHeldKey = !s.toggle; return; }

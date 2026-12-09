@@ -1,5 +1,6 @@
 {
   "required": true,
+  "plugin": "ru.bloodhelper.client.compat.LunarMixinPlugin",
   "package": "ru.bloodhelper.client.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
@@ -68,6 +69,7 @@
     "OptimizerSignTextMixin",
     "BetterNameDistanceMixin",
     "BetterNameStyleMixin",
+    "LunarNameTagMixin",
     "AspectRatioMixin",
     "MotionBlurGameRendererMixin",
     "PlayerMetricsAttackMixin",
