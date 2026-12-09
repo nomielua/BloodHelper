@@ -12,7 +12,7 @@ Reviewed upstream revisions:
 - 26.1: 3ad9132be7df3618329b8aaad0a9eb7c12aa8b20
 - 26.2: cc4c828ed6d23dbf6f86929c9fcf1e3d70abe0b1
 
-BloodHelper supplies its own module/configuration UI, disabled by default, with a serverSafeMode gate.
+Better Name Visibility is disabled by default and can be enabled in the BloodHelper menu with Safe Mode active.
 The 26.3 integration targets name-tag submission specifically; it does not change all text rendering.
 Text color overrides copy text fragments instead of modifying shared entity name components.
 No YACL or separate Better Name Visibility installation is required. No original assets are bundled.

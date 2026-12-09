@@ -32,7 +32,7 @@ public record ModulePolicy(long revision, boolean safeMode, Map<String, Boolean>
         all.remove("plasmoVoice");
         MODULES = Set.copyOf(all);
     }
-    public static final Set<String> SAFE_BLOCKS = Set.of("legendaryVisuals", "opponentCooldowns", "betterNameVisibility");
+    public static final Set<String> SAFE_BLOCKS = Set.of("legendaryVisuals", "opponentCooldowns");
     public static final Set<String> GAME_VERSIONS = Set.of("1.21.4", "1.21.8", "1.21.11", "26.1", "26.2", "26.3");
     public static final int MAX_BYTES = 32 * 1024;
 

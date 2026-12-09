@@ -16,7 +16,7 @@ class ServerSafeModeTest {
         c.serverSafeMode = true; c.sanitize();
         assertFalse(c.legendaryVisualsEnabled()); assertFalse(c.opponentCooldownsEnabled());
         assertFalse(c.serverAllowsModule("legendaryVisuals")); assertFalse(c.serverAllowsModule("opponentCooldowns"));
-        assertFalse(c.serverAllowsModule("betterNameVisibility")); assertFalse(c.betterNameVisibilityEnabled());
+        assertTrue(c.serverAllowsModule("betterNameVisibility")); assertTrue(c.betterNameVisibilityEnabled());
         assertTrue(c.legendaryVisuals.enabled); assertTrue(c.opponentCooldowns.enabled);
         c.serverSafeMode = false;
         assertTrue(c.legendaryVisualsEnabled()); assertTrue(c.opponentCooldownsEnabled());

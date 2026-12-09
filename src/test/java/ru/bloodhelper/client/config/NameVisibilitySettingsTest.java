@@ -4,16 +4,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NameVisibilitySettingsTest {
-    @Test void moduleIsOptInAndSafeModeBlocksItWithoutErasingPreferences() {
+    @Test void moduleIsOptInInSafeMode() {
         var c = new ClientConfig();
         assertFalse(c.betterNameVisibility.enabled);
         c.betterNameVisibility.enabled = true;
         assertTrue(c.betterNameVisibilityEnabled());
         c.serverSafeMode = true;
+        c.sanitize();
+        assertTrue(c.serverAllowsModule("betterNameVisibility"));
+        assertTrue(c.betterNameVisibilityEnabled());
+        c.betterNameVisibility.enabled = false;
         assertFalse(c.betterNameVisibilityEnabled());
-        assertFalse(c.serverAllowsModule("betterNameVisibility"));
-        c.sanitize(); assertTrue(c.betterNameVisibility.enabled);
-        c.serverSafeMode = false; assertTrue(c.betterNameVisibilityEnabled());
     }
     @Test void corruptValuesCannotProduceInvalidScaleOrOpacity() {
         var s = new NameVisibilitySettings(); s.distantScale = Double.NaN;
