@@ -308,10 +308,6 @@ for the limited scope and provenance. These portions are not relicensed MIT.
 
 Attribution correction (project owner, 2026-10-16): credit the adapted WorldLyrics, AbilityTrails and LootHighlight features to Minions_. darkich integrated the GUI. Original archive metadata is historical identification, not the feature authorship claim. The previously reported permission scope is unchanged.
 
-## Better Name Visibility
-
-Adapted from Hoetty's Better Name Visibility (MIT, Copyright 2022 Hoetty). See `docs/licenses/README_BetterNameVisibility.md` and `docs/licenses/BetterNameVisibility-MIT.txt`. Source: https://codeberg.org/Hoetty/better-name-visibility
-
 ## Optional local AI assistant: Qwen2.5 and llama.cpp
 
 Qwen2.5-0.5B-Instruct by Qwen Team (Apache-2.0) and llama.cpp by its contributors (MIT) are optional external components. They are downloaded only after explicit setup confirmation and are not bundled in this JAR. Model weights are used without fine-tuning. See [assistant documentation](docs/AI_ASSISTANT_RU.md), [Qwen license](docs/licenses/QWEN_APACHE_2.0.txt), and [llama.cpp license](docs/licenses/LLAMA_CPP_MIT.txt).

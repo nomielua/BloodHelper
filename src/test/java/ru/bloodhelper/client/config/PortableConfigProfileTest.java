@@ -57,7 +57,10 @@ class PortableConfigProfileTest {
         var root = JsonParser.parseString(PortableConfigProfile.capture("One", new ClientConfig()).encode()).getAsJsonObject();
         root.getAsJsonObject("settings").addProperty("accountToken", "secret");
         root.getAsJsonObject("settings").getAsJsonObject("music").addProperty("accountToken", "secret");
-        assertFalse(PortableConfigProfile.decode(root.toString()).encode().contains("secret"));
+        root.getAsJsonObject("settings").addProperty("betterNameVisibility", "retired");
+        String exported = PortableConfigProfile.decode(root.toString()).encode();
+        assertFalse(exported.contains("secret"));
+        assertFalse(exported.contains("betterNameVisibility"));
     }
     @Test void rejectsUnsupportedFormatVersionEmptyAndMalformedSettings() {
         for (String json : new String[]{"{}", "null", "{broken", "[]",
