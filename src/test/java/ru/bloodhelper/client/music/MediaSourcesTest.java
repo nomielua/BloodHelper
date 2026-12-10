@@ -31,7 +31,7 @@ class MediaSourcesTest {
         assertEquals("Яндекс Музыка", MediaSources.labelFor("YandexMusic.exe"));
         assertEquals("Яндекс Музыка", MediaSources.labelFor("ru.yandex.desktop.music"));
         assertEquals("Яндекс Музыка RS", MediaSources.labelFor("SpolzerMod.YaMusicRS"));
-        assertEquals("Яндекс Музыка RS", MediaSources.labelFor("org.mpris.MediaPlayer2.yamusic-rs"));
+        assertEquals("Яндекс Музыка RS", MediaSources.labelFor("org.mpris.MediaPlayer2.yamusic_rs"));
         assertEquals("SoundCloud", MediaSources.labelFor("SoundCloud"));
         assertEquals("Player", MediaSources.labelFor("C:\\Users\\Someone\\Music\\Player.exe"));
     }
