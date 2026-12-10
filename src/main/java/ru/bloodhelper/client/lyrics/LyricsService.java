@@ -49,8 +49,7 @@ public final class LyricsService implements AutoCloseable {
     private long generation;
 
     public LyricsService() {
-        this(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4))
-                .followRedirects(HttpClient.Redirect.NEVER).build());
+        http = null;
     }
     LyricsService(HttpClient http) { this.http = Objects.requireNonNull(http); }
 
@@ -73,6 +72,10 @@ public final class LyricsService implements AutoCloseable {
                 active = new Lyrics(found, local.lines().isEmpty() ? Status.NOT_FOUND : Status.READY, 0);
             }
             trackDurationMs = snapshot.durationMs();
+            return;
+        }
+        if (http == null) {
+            if (!trackKey.isEmpty() || status() != Status.DISABLED) reset();
             return;
         }
         String nextTitle = metadata(snapshot.title()), nextArtist = metadata(snapshot.artist());
@@ -134,7 +137,7 @@ public final class LyricsService implements AutoCloseable {
 
     /** Fetch alternatives only on request: a normal song change does not wait for search. */
     public synchronized void findAlternatives() {
-        if (closed || trackKey.isEmpty() || alternativesLoading || status() == Status.LOADING) return;
+        if (closed || http == null || trackKey.isEmpty() || alternativesLoading || status() == Status.LOADING) return;
         if (artist.isBlank() || trackDurationMs <= 0) { alternativesIssue = Issue.MISSING_METADATA; return; }
         alternativesLoading = true; alternativesIssue = Issue.NONE;
         long token = generation;
@@ -472,7 +475,10 @@ public final class LyricsService implements AutoCloseable {
         active = Lyrics.empty(Status.DISABLED); alternatives = List.of(); alternativesLoading = false; alternativesIssue = Issue.NONE;
         cancelRequests();
     }
-    @Override public synchronized void close() { closed = true; reset(); cache.clear(); http.shutdownNow(); }
+    @Override public synchronized void close() {
+        closed = true; reset(); cache.clear();
+        if (http != null) http.shutdownNow();
+    }
 
     /** Cancels the HTTP subscription before a response can grow beyond the fixed bound. */
     private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
