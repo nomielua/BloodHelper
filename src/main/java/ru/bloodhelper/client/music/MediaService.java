@@ -29,7 +29,7 @@ public final class MediaService implements AutoCloseable {
     private volatile MediaSnapshot snapshot = MediaSnapshot.empty();
     private volatile String status;
     private volatile String diagnostic = "";
-    private volatile String preferredSource = LocalMusicController.SOURCE;
+    private volatile String preferredSource = "";
     private volatile MediaSources sources = MediaSources.empty();
     private volatile LocalMusicController localMusic;
     private long nextSeekRequest;
@@ -47,7 +47,7 @@ public final class MediaService implements AutoCloseable {
     public MediaService() { this(MediaBridgePlatform.current()); }
     MediaService(MediaBridgePlatform platform) {
         this.platform = java.util.Objects.requireNonNull(platform);
-        supported = false;
+        supported = platform != MediaBridgePlatform.UNSUPPORTED;
         status = supported ? "stopped" : "unsupported_os";
     }
     public boolean localSelected() { return LocalMusicController.SOURCE.equals(preferredSource); }
@@ -111,7 +111,7 @@ public final class MediaService implements AutoCloseable {
     public String preferredSource() { return preferredSource; }
     /** Reconnect off-thread; queued commands and pending gestures never cross application changes. */
     public void setPreferredSource(String value) {
-        String clean = LocalMusicController.SOURCE;
+        String clean = MediaSources.cleanId(value);
         Session previous, next;
         synchronized (lifecycle) {
             if (closed || preferredSource.equals(clean)) return;
@@ -268,8 +268,8 @@ public final class MediaService implements AutoCloseable {
             if (active != null && active.active() && snapshot.available()) {
                 Process process = active.process;
                 if (process != null && process.isAlive()) {
-                    String token = platform == MediaBridgePlatform.LINUX ? snapshot.volumeTargetToken() : "";
-                    String wire = platform == MediaBridgePlatform.LINUX ? "transport:" + token + ":" + command : command;
+                    String token = platform == MediaBridgePlatform.LINUX ? snapshot.volumeTargetToken() : snapshot.trackToken();
+                    String wire = "transport:" + token + ":" + command;
                     return active.commands.offer(new Command(wire, System.nanoTime(), process, CommandKind.TRANSPORT, token));
                 }
             }
@@ -426,8 +426,8 @@ public final class MediaService implements AutoCloseable {
                     }
                     MediaSnapshot observed = snapshot;
                     if (!controlsAllowed || !active() || process != connection) { rejectUnsentFavorite(command); continue; }
-                    if (command.kind() == CommandKind.TRANSPORT && !command.token().isEmpty()
-                            && !command.token().equals(observed.volumeTargetToken())) continue;
+                    if (command.kind() == CommandKind.TRANSPORT && !command.token().equals(
+                            platform == MediaBridgePlatform.LINUX ? observed.volumeTargetToken() : observed.trackToken())) continue;
                     if (command.kind() == CommandKind.SEEK && (!observed.canSeek()
                             || !command.token().equals(observed.trackToken()))) continue;
                     if (command.kind() == CommandKind.FAVORITE && (!observed.favorite().canAdd()

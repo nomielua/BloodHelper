@@ -1,13 +1,27 @@
 # Shared GSMTC application selection. This library has no side effects or player controls.
 function Select-MediaSession($Manager, [string]$PreferredSource) {
     $current = $Manager.GetCurrentSession()
-    if ([string]::IsNullOrEmpty($PreferredSource)) { return $current }
-    if ($null -ne $current -and [string]$current.SourceAppUserModelId -ceq $PreferredSource) { return $current }
-    foreach ($candidate in $Manager.GetSessions()) {
-        if ([string]$candidate.SourceAppUserModelId -ceq $PreferredSource) { return $candidate }
+    if ($PreferredSource) {
+        if ($null -ne $current -and [string]$current.SourceAppUserModelId -ceq $PreferredSource) { return $current }
+        foreach ($candidate in $Manager.GetSessions()) {
+            if ([string]$candidate.SourceAppUserModelId -ceq $PreferredSource) { return $candidate }
+        }
+        # A pinned application being closed must not redirect controls to a different player.
+        return $null
     }
-    # A pinned application being closed must not redirect controls to a different player.
-    return $null
+
+    if (Test-MediaPlaying $current) { return $current }
+    $fallback = $current
+    foreach ($candidate in $Manager.GetSessions()) {
+        if (Test-MediaPlaying $candidate) { return $candidate }
+        if ($null -eq $fallback) { $fallback = $candidate }
+    }
+    return $fallback
+}
+
+function Test-MediaPlaying($Session) {
+    try { return $null -ne $Session -and [string]$Session.GetPlaybackInfo().PlaybackStatus -ceq 'Playing' }
+    catch { return $false }
 }
 
 function Get-MediaSourcesPacket($Manager, $Selected) {
@@ -17,9 +31,7 @@ function Get-MediaSourcesPacket($Manager, $Selected) {
         try {
             $id = [string]$candidate.SourceAppUserModelId
             if ($id.Length -eq 0 -or $id.Length -gt 512 -or $id -match '[\x00-\x1f\x7f]' -or -not $seen.Add($id)) { continue }
-            $playing = $false
-            try { $playing = [string]$candidate.GetPlaybackInfo().PlaybackStatus -ceq 'Playing' } catch {}
-            $apps += @{ id = $id; playing = $playing }
+            $apps += @{ id = $id; playing = (Test-MediaPlaying $candidate) }
         } catch {}
     }
     $active = ''

@@ -1,7 +1,7 @@
 plugins {
     id "net.fabricmc.fabric-loom" version "1.19.3"
 }
-version = "1.4.4-offline+lunarclient"
+version = "1.4.5-offline+lunarclient"
 group = "ru.bloodhelper"
 loom { accessWidenerPath = file("src/main/resources/bloodhelper.accesswidener") }
 base { archivesName = "BloodHelper" }
@@ -79,4 +79,4 @@ tasks.register('mediaProtocolTest', JavaExec) {
 }
 check.dependsOn mediaProtocolTest
 
-tasks.withType(org.gradle.api.tasks.bundling.AbstractArchiveTask).configureEach { archiveVersion = "1.4.4-offline-lunarclient" }
+tasks.withType(org.gradle.api.tasks.bundling.AbstractArchiveTask).configureEach { archiveVersion = "1.4.5-offline-lunarclient" }
