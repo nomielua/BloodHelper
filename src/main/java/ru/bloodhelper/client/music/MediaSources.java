@@ -19,7 +19,7 @@ public record MediaSources(List<Source> apps, String activeId) {
     public static String labelFor(String id) {
         String clean = cleanId(id), lower = clean.toLowerCase(Locale.ROOT);
         if (LocalMusicController.SOURCE.equals(clean)) return "Local music";
-        if (lower.contains("yamusic-rs") || lower.contains("yamusicrs")) return "Яндекс Музыка RS";
+        if (lower.contains("yamusic-rs") || lower.contains("yamusic_rs") || lower.contains("yamusicrs")) return "Яндекс Музыка RS";
         if (lower.contains("spotify")) return "Spotify";
         if (lower.contains("yandex") || lower.contains("яндекс")) return "Яндекс Музыка";
         if (lower.contains("soundcloud")) return "SoundCloud";
