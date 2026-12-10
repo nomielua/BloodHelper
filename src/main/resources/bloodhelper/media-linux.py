@@ -18,7 +18,6 @@ import sys
 import threading
 import time
 import urllib.parse
-import urllib.request
 
 PLAYER = "org.mpris.MediaPlayer2.Player"
 PROPERTIES = "org.freedesktop.DBus.Properties"
@@ -125,16 +124,8 @@ class Bus:
         return self.call("set-property", owner, OBJECT, PLAYER, "Volume", "d", str(value))
 
 
-class ArtworkRedirects(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, request, response, code, message, headers, new_url):
-        parsed = urllib.parse.urlsplit(new_url)
-        if parsed.scheme not in ("http", "https") or parsed.username:
-            raise ValueError("unsupported_artwork_redirect")
-        return super().redirect_request(request, response, code, message, headers, new_url)
-
-
 class Artwork:
-    """One daemon worker and one outstanding URL; artwork never delays commands."""
+    """Read local artwork on a daemon worker so it never delays commands."""
     def __init__(self):
         self.lock = threading.Lock()
         self.url = ""
@@ -144,6 +135,8 @@ class Artwork:
 
     def get(self, url):
         url = clean(url, 8192)
+        if not url.startswith("file:"):
+            return None
         with self.lock:
             if url == self.url:
                 result = self.result
@@ -161,23 +154,12 @@ class Artwork:
         try:
             parsed = urllib.parse.urlsplit(url)
             if parsed.scheme == "file" and parsed.netloc in ("", "localhost"):
-                path = urllib.request.url2pathname(parsed.path)
+                path = os.fsdecode(urllib.parse.unquote_to_bytes(parsed.path))
                 # Do not read FIFOs/devices: they can block indefinitely even in a worker.
                 if not os.path.isfile(path) or os.path.getsize(path) > MAX_ART:
                     raise ValueError("unsupported_artwork_file")
                 with open(path, "rb") as stream:
                     result = stream.read(MAX_ART + 1)
-            elif parsed.scheme in ("http", "https") and parsed.hostname and not parsed.username:
-                request = urllib.request.Request(url, headers={"User-Agent": "BloodHelper-MPRIS/1"})
-                with urllib.request.build_opener(ArtworkRedirects()).open(request, timeout=3) as stream:
-                    deadline = time.monotonic() + 3
-                    data = bytearray()
-                    while len(data) <= MAX_ART and time.monotonic() < deadline:
-                        chunk = stream.read1(min(65536, MAX_ART + 1 - len(data)))
-                        if not chunk:
-                            result = bytes(data)
-                            break
-                        data.extend(chunk)
             if not result or len(result) > MAX_ART:
                 result = None
             # NativeImage accepts images, never expose arbitrary file data to its decoder.

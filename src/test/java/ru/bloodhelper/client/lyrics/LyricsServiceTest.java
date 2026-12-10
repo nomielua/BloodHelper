@@ -31,6 +31,20 @@ import java.util.function.Function;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LyricsServiceTest {
+    @Test void expandedPlayerKeepsExternalTrackLyricsOffline() {
+        try (var service = new LyricsService()) {
+            var settings = new ClientConfig.MusicSettings();
+            settings.enabled = true;
+            settings.lyricsMode = "ISLAND";
+            var sample = new MediaSnapshot("Track", "Artist", 0, 30_000, true, null, 1);
+            service.update(sample, settings, true);
+            service.findAlternatives();
+            assertEquals(LyricsService.Status.DISABLED, service.status());
+            assertTrue(service.displayLines().isEmpty());
+            assertFalse(service.alternativesLoading());
+        }
+    }
+
     @Test void expandedPlayerLoadsLyricsWithoutChangingDisabledIslandLyricsPreference() {
         FakeHttp http = new FakeHttp(request -> new Reply(200, "{\"trackName\":\"Song\",\"artistName\":\"Artist\",\"duration\":30,\"syncedLyrics\":\"[00:00]First\\n[00:02]Next\"}"));
         try (var service = new LyricsService(http)) {

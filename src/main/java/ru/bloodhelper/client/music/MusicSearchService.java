@@ -2,26 +2,14 @@ package ru.bloodhelper.client.music;
 
 import com.google.gson.*;
 import java.io.*;
-import java.net.http.*;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
-import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.*;
 import static ru.bloodhelper.client.music.MusicSearchResult.*;
 
-/** Screen-owned explicit searches. Closing/editing the search cancels stale work and native actions. */
+/** Offline state for the online catalogue screen. */
 public final class MusicSearchService implements AutoCloseable {
     private static final int MAX_BODY = 524_288;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> { var t = new Thread(r, "bloodhelper-music-search"); t.setDaemon(true); return t; });
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).followRedirects(HttpClient.Redirect.NEVER).build();
-    private final boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
     private volatile MusicSearchResult result = MusicSearchResult.empty(Provider.YANDEX, "", Status.IDLE);
     private volatile byte[] artwork;
-    private Future<?> task;
-    private Process nativeProcess;
-    private long generation;
     private boolean closed;
 
     public MusicSearchService() {}
@@ -35,12 +23,15 @@ public final class MusicSearchService implements AutoCloseable {
     public MusicSearchResult result() { return result; }
     public byte[] artwork() { return artwork; }
     public synchronized void reset(Provider provider, String query) {
-        cancel(); artwork = null; result = MusicSearchResult.empty(provider, cleanQuery(query), Status.IDLE);
+        if (closed) return;
+        artwork = null; result = MusicSearchResult.empty(provider, cleanQuery(query), Status.IDLE);
     }
     public synchronized void search(Provider provider, String value) {
+        if (closed) return;
         result = MusicSearchResult.empty(provider, cleanQuery(value), Status.UNSUPPORTED);
     }
     public synchronized void searchArtist(Provider provider, Artist artist, int page) {
+        if (closed) return;
         result = MusicSearchResult.empty(provider, "", Status.UNSUPPORTED);
     }
     /** NativeImage expects PNG on supported Minecraft versions; normalize JPEG off the render thread. */
@@ -78,22 +69,7 @@ public final class MusicSearchService implements AutoCloseable {
     /** A separate explicit action: the screen explains that first-time connection restarts only Yandex. */
     public synchronized void connectYandex(MusicSearchResult expected) {
     }
-    private synchronized void publish(long token, MusicSearchResult value) { if (!closed && token == generation) result = value; }
-    private void cancel() {
-        generation++;
-        if (task != null) { task.cancel(true); task = null; }
-        if (nativeProcess != null) { nativeProcess.destroyForcibly(); nativeProcess = null; }
-    }
-    @Override public synchronized void close() {
-        if (closed) return;
-        closed = true; cancel(); worker.shutdownNow(); http.shutdownNow();
-    }
-    private JsonObject nativeRequest(String mode, String query, String id, long token) throws Exception {
-        return nativeRequest(mode, query, id, token, null);
-    }
-    private JsonObject nativeRequest(String mode, String query, String id, long token, Track track) throws Exception {
-        throw new IOException("offline_edition");
-    }
+    @Override public synchronized void close() { closed = true; }
     static Status status(JsonObject answer) {
         try { return Status.valueOf(MusicSearchCatalog.string(answer, "status").toUpperCase(Locale.ROOT)); }
         catch (RuntimeException invalid) { return Status.UNAVAILABLE; }
@@ -121,18 +97,5 @@ public final class MusicSearchService implements AutoCloseable {
             if (tracks.isEmpty()) state = Status.EMPTY;
         }
         return new MusicSearchResult(Provider.SPOTIFY, query, state, tracks);
-    }
-    static final class BoundedBody implements HttpResponse.BodySubscriber<byte[]> {
-        private final HttpResponse.BodySubscriber<byte[]> delegate = HttpResponse.BodySubscribers.ofByteArray();
-        private Flow.Subscription subscription; private long bytes;
-        public CompletionStage<byte[]> getBody() { return delegate.getBody(); }
-        public void onSubscribe(Flow.Subscription value) { subscription = value; delegate.onSubscribe(value); }
-        public void onNext(List<ByteBuffer> buffers) {
-            for (ByteBuffer buffer : buffers) bytes += buffer.remaining();
-            if (bytes > MAX_BODY) { subscription.cancel(); delegate.onError(new IOException("Search response too large")); }
-            else delegate.onNext(buffers);
-        }
-        public void onError(Throwable failure) { delegate.onError(failure); }
-        public void onComplete() { delegate.onComplete(); }
     }
 }
