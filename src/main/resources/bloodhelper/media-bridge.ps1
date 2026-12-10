@@ -382,7 +382,10 @@ public sealed class BloodHelperVolume : IDisposable {
         // These exact executable identities were verified against the desktop app's own session.
         if (app.Equals("ru.yandex.desktop.music", StringComparison.Ordinal))
             return filename.Equals("\u042f\u043d\u0434\u0435\u043a\u0441 \u041c\u0443\u0437\u044b\u043a\u0430.exe", StringComparison.OrdinalIgnoreCase)
-                || filename.Equals("Yandex Music.exe", StringComparison.OrdinalIgnoreCase);
+                || filename.Equals("Yandex Music.exe", StringComparison.OrdinalIgnoreCase)
+                || filename.Equals("YandexMusic.exe", StringComparison.OrdinalIgnoreCase);
+        if (app.Equals("SpolzerMod.YaMusicRS", StringComparison.OrdinalIgnoreCase))
+            return filename.Equals("yamusic-rs.exe", StringComparison.OrdinalIgnoreCase);
         return app.Equals(filename, StringComparison.OrdinalIgnoreCase) || app.Equals(stem, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -742,6 +745,12 @@ public sealed class BloodHelperVolume : IDisposable {
                         continue
                     }
                     if ($null -eq $session) { continue }
+                    if ($command -cmatch '\Atransport:([0-9a-f]{32}):(toggle|next|previous)\z') {
+                        if ($Matches[1] -cne $trackToken) { continue }
+                        $command = $Matches[2]
+                    } elseif ($command -cin @('toggle', 'next', 'previous')) {
+                        continue
+                    }
                     try {
                         $controlPlayback = $session.GetPlaybackInfo()
                         $controls = $controlPlayback.Controls

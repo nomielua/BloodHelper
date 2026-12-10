@@ -29,6 +29,9 @@ class MediaSourcesTest {
     }
     @Test void labelsCoverKnownPlayersWithoutRevealingExecutableDirectories() {
         assertEquals("Яндекс Музыка", MediaSources.labelFor("YandexMusic.exe"));
+        assertEquals("Яндекс Музыка", MediaSources.labelFor("ru.yandex.desktop.music"));
+        assertEquals("Яндекс Музыка RS", MediaSources.labelFor("SpolzerMod.YaMusicRS"));
+        assertEquals("Яндекс Музыка RS", MediaSources.labelFor("org.mpris.MediaPlayer2.yamusic-rs"));
         assertEquals("SoundCloud", MediaSources.labelFor("SoundCloud"));
         assertEquals("Player", MediaSources.labelFor("C:\\Users\\Someone\\Music\\Player.exe"));
     }
@@ -41,6 +44,20 @@ class MediaSourcesTest {
             var snapshot = service.snapshot(); service.setPreferredSource("Spotify.exe"); assertSame(snapshot, service.snapshot());
             service.setPreferredSource(""); assertEquals("", service.preferredSource());
             service.close(); service.setPreferredSource("YandexMusic.exe"); assertEquals("", service.preferredSource());
+        }
+    }
+
+    @Test void offlineEditionEnablesSystemDetectionOnSupportedPlatforms() {
+        for (var platform : MediaBridgePlatform.values()) {
+            try (var service = new MediaService(platform)) {
+                assertEquals(platform != MediaBridgePlatform.UNSUPPORTED, service.isSupported());
+                assertEquals("", service.preferredSource());
+                service.setPreferredSource(LocalMusicController.SOURCE);
+                assertTrue(service.localSelected());
+                service.setPreferredSource("SpolzerMod.YaMusicRS");
+                assertFalse(service.localSelected());
+                assertEquals("SpolzerMod.YaMusicRS", service.preferredSource());
+            }
         }
     }
 }

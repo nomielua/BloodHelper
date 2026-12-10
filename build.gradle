@@ -1,7 +1,7 @@
 plugins {
     id "net.fabricmc.fabric-loom" version "1.19.3"
 }
-version = "1.4.4-offline"
+version = "1.4.5-offline"
 group = "ru.bloodhelper"
 loom { accessWidenerPath = file("src/main/resources/bloodhelper.accesswidener") }
 base { archivesName = "BloodHelper" }
